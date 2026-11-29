@@ -315,3 +315,18 @@ This dated update supersedes the earlier status statements in this document that
 
 **Evidence boundary:** this is automated RAG orchestrator/API contract coverage with deterministic retrieval and model doubles. It is not a live ingestion/query run against two separately hosted Git repositories, not a real Gemini/OpenRouter provider call, and not browser-driven Web↔RAG E2E acceptance. No Eval Runner, Test-set evaluation, or retrieval benchmark was run. The historical 2026-11-21 E2E report remains unchanged. PR #10 remains open and unmerged; no deployment was performed.
 
+### Additional D40 two-repository service smoke — CI #249 (2026-11-29)
+
+The CI workflow now creates two independent temporary local Git repositories from the committed Python fixtures, ingests each into a separate RAG index, then passes the resulting indexed chunks through the real `run_multi_query` orchestrator with deterministic retrieval/model adapters.
+
+- [CI run #249](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46235414446): both jobs succeeded.
+- Pytest: **181 passed, 1 warning**; OpenAPI validation, Ruff lint and Ruff format passed.
+- API fixture repository commit: `0bb5edb75a93f5addb40f36040126ae1e405c790` — 1 source file, 4 chunks.
+- Python client fixture repository commit: `6e943eba29630dd56467ede776896da3904f9b2a` — 1 source file, 2 chunks.
+- Multi-repository smoke: 2 citations, 6 context sources, exactly 1 generation call; both repository/index/commit provenance sets matched.
+- Dataset-validation also passed the existing Vietnamese Dev, English Dev, Test-dataset validation-only and pinned Flask ingestion steps.
+
+**Evidence boundary:** the source repositories are independently initialized local Git fixtures inside CI, not separately hosted GitHub repositories. Ingestion and chunk creation are real; retrieval is supplied by a deterministic adapter over the ingested chunks and generation uses a test double. This verifies the RAG orchestration boundary but does not test live dense-vector retrieval, real LLM credentials, or Web Backend/Frontend E2E.
+
+The Dev-only retrieval-evaluation workflow was made eligible for a push trigger by the protocol update, but its push-triggered run/artifact is not exposed by the available workflow lookup (which returns PR-triggered runs only). No retrieval metrics are claimed until its artifact is verified. Test-set evaluation remains unrun.
+
