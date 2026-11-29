@@ -81,9 +81,7 @@ class CrossEncoderReranker:
                 chunk=item.chunk,
                 score=score,
                 rank=rank,
-                relevance_score=(
-                    1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, score))))
-                ),
+                relevance_score=(1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, score))))),
             )
             for rank, (item, score) in enumerate(ordered[:top_k], start=1)
         ]
