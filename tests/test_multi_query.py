@@ -470,7 +470,9 @@ def test_irrelevant_retrieved_chunks_are_reported_as_no_evidence(tmp_path):
         {
             "idx_a": [
                 make_result(make_chunk("a1", "unrelated inventory UI"), score=0.21),
-                make_result(make_chunk("a2", "unrelated customer dashboard"), score=0.18),
+                make_result(
+                    make_chunk("a2", "unrelated customer dashboard"), score=0.18
+                ),
             ]
         },
         rows,
