@@ -33,10 +33,7 @@ class TwoRepositoryRetriever:
             },
             {
                 "chunk_id": "api-total-calculation",
-                "text": (
-                    "def calculate_total(order):\n"
-                    "    return order.total_after_discount"
-                ),
+                "text": "def calculate_total(order):\n    return order.total_after_discount",
                 "file_path": "api/orders.py",
                 "start_line": 20,
                 "end_line": 21,
