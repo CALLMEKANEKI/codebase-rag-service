@@ -402,10 +402,14 @@ paths:
                   code: ALL_INDEXES_UNAVAILABLE
                   message: No supplied index is available for querying
                   details:
-                    repository_outcomes:
-                      - repository_id: web-repository-guid-a
-                        outcome: unavailable
-                        reason: index_not_ready
+                  repository_outcomes:
+                    - repository_id: web-repository-guid-a
+                      index_id: idx_orders_api
+                      commit_sha: null
+                      outcome: unavailable
+                      reason: index_not_found
+                      evidence_count: 0
+                      latency_ms: 0
         '504':
           description: Vuot absolute deadline 60 giay cua toan bo multi-index request.
           headers:
