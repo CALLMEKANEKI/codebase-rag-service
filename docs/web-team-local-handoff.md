@@ -234,3 +234,30 @@ Fixture commit SHAs from this run: API `0bb5edb75a93f5addb40f36040126ae1e405c790
 
 This is a RAG service integration smoke, not live dense-vector retrieval, real LLM provider validation or browser-driven Web↔RAG E2E. No Test-set evaluation was run. The Dev retrieval-evaluation workflow's push-triggered result is not currently accessible through the available workflow lookup, so no benchmark metrics are claimed.
 
+
+
+## 11. D40 follow-up findings — 2026-11-29 (after PR #11 E2E rerun)
+
+### Validation caveat
+The post-PR #11 rerun used a stub LLM because the OpenRouter free-model daily quota was exhausted. Retrieval, relevance scores, Focus fallback decisions, per-repository outcomes and evidence counts were produced by the real RAG implementation. Generated answer text and citation selection came from the stub; do not treat answer-quality or citation correctness in this run as real-LLM validation. Re-run the E2E suite with a real LLM after quota reset.
+
+### Relevance / Focus findings
+- The initial fixed relevance threshold of 0.45 is not a reliable global separator between relevant and irrelevant chunks.
+- On the small A/B fixture, lowering a preliminary filter to 0.30 retains 93% of labelled relevant chunks and filters the VAT query (maximum observed relevance 0.277).
+- On Smart-Journaling-System (218 chunks), the same threshold retains only 57% of labelled relevant chunks. At 0.45 it retains 43%, while irrelevant chunks still pass. Some general/conceptual questions have relevant chunks below the highest irrelevant score; no single fixed threshold separates all cases.
+- Do not merge PR #11's 0.45 hard-gate behavior as the final evidence-sufficiency policy without further work.
+- Separate retrieval filtering from evidence sufficiency. Track raw retrieved candidates, filtered candidates, and the sufficiency decision as distinct concepts. A non-zero evidence count must not automatically mean Focus is sufficient.
+- Evaluate a low relevance floor (0.30 is an experiment, not an approved final constant) to remove only clearly weak candidates. Use a stronger relative signal/reranker or an evidence assessment step to decide whether Focus is sufficient and whether the answer is grounded. Preserve one final fused generation; do not concatenate per-repository answers.
+- Re-run F02, F05/F05b, F05-topK1, R03 and out-of-scope VAT in both Vietnamese and English. Include a larger repository and a real LLM. Record Hit@5/Recall@5 and false-positive/false-negative examples before choosing thresholds.
+
+### Vietnamese vs English retrieval
+The Smart-Journaling sample showed 3/6 Vietnamese vs 5/6 English answer/citation proxy results under a stub LLM. The gap appeared in retrieval coverage for some questions, not simply threshold rejection. This is a small six-question diagnostic, not a statistically stable language benchmark. Run the paired Vietnamese and English Dev datasets against the same pinned corpora, embedding model, retrieval mode, top_k and reranker setting; report Hit@5 by language and category. Do not infer translation or embedding causes without that controlled run.
+
+### Repositories with no supported source files
+The current indexer supports Python files only. A repository containing only unsupported extensions can produce zero files/chunks and currently fails later during indexing with a generic internal error. Desired behavior: fail the indexing job explicitly with `INVALID_REPO` and a clear message such as `Repository contains no supported source files (.py)`. This should be reflected in the index status response (`status=failed`, `error.code=INVALID_REPO`) because indexing is asynchronous and the initial create request has already returned 202. Do not imply JavaScript/TypeScript indexing is supported.
+
+### 503 response example
+The OpenAPI 503 example has been expanded to include the fields observed in the real RAG response for each repository outcome: `repository_id`, `index_id`, `commit_sha` (nullable), `outcome`, `reason`, `evidence_count`, and `latency_ms`. Web must continue to keep internal `index_id` out of browser-facing DTOs.
+
+### Cold-start latency
+The first query after restarting RAG was observed to take approximately 8 seconds longer than subsequent queries. Model/embedding warm-up is a plausible explanation but has not been proven. Treat this as a cold-start observation, not a guaranteed fixed overhead or a correctness failure.
