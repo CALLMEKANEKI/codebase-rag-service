@@ -222,6 +222,21 @@ Accepted `fallback_reason` values:
 
 Do not use `failed` or `unavailable` to represent a successful search with no evidence.
 
+
+**Web snapshot-only outcome extension (not emitted by RAG and not part of the RAG OpenAPI enum):**
+
+| Outcome | Reason | When Web records it |
+|---|---|---|
+| `unknown` | `request_failed` | The RAG request fails at HTTP/transport level and no trustworthy per-repository outcomes are available (for example, RAG 502/504, connection failure, or malformed error response). |
+| `unknown` | `outcome_missing` | RAG returns a successful response, but the `repository_outcomes` array omits a repository that was in the submitted Scope. |
+
+Rules:
+- These are Web-side snapshot/normalization values only. Do not add them to RAG's `MultiRepositoryOutcome.outcome` enum or fabricate them in a RAG response.
+- A RAG 503 `ALL_INDEXES_UNAVAILABLE` response includes per-repository outcomes; Web should preserve those outcomes when present rather than replacing them with `unknown`.
+- A 502/504 or transport failure without per-repository outcomes must not be converted into `searched_no_evidence`. Preserve the HTTP/error code and mark affected Scope members `unknown / request_failed`.
+- A 2xx response with missing per-repository entries must preserve the valid entries and add `unknown / outcome_missing` only for missing Scope members.
+- Never infer that an omitted outcome means a repository was not searched. `not_searched` is valid only when RAG explicitly returns it.
+
 ### 4.6 HTTP semantics
 
 | Condition | RAG HTTP | RAG result |
