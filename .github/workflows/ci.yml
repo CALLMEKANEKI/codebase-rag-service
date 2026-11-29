@@ -93,3 +93,52 @@ jobs:
             --index-id idx_flask_ci \
             --output "$RUNNER_TEMP/rag-index-flask"
           python -c "import json, pathlib; root=pathlib.Path('$RUNNER_TEMP/rag-index-flask'); manifest=json.loads((root/'manifest.json').read_text()); chunks=[json.loads(line) for line in (root/'chunks.jsonl').read_text().splitlines()]; assert manifest['commit_sha']=='d086db856be187255b8ec61ef409357393020f32'; assert manifest['stats']['files'] > 0; assert chunks; assert any('dispatch_request' in chunk['text'] for chunk in chunks); print('Flask ingestion smoke: files=', manifest['stats']['files'], 'chunks=', len(chunks))"
+
+      - name: Run D40 two-repository fixture ingestion smoke test
+        run: |
+          for repo_dir in tests/fixtures/d40_orders_api tests/fixtures/d40_orders_client; do
+            git -C "$repo_dir" init -q
+            git -C "$repo_dir" config user.name "D40 CI"
+            git -C "$repo_dir" config user.email "d40-ci@example.invalid"
+            git -C "$repo_dir" add .
+            git -C "$repo_dir" commit -m "Add D40 sample repository fixture"
+          done
+          python -m rag.cli ingest \
+            --local-path tests/fixtures/d40_orders_api \
+            --index-id idx_d40_orders_api_ci \
+            --output "$RUNNER_TEMP/rag-index-d40-api"
+          python -m rag.cli ingest \
+            --local-path tests/fixtures/d40_orders_client \
+            --index-id idx_d40_orders_client_ci \
+            --output "$RUNNER_TEMP/rag-index-d40-client"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          fixtures = {
+              "api": root / "rag-index-d40-api",
+              "client": root / "rag-index-d40-client",
+          }
+          required = {
+              "api": ("get_order", "total_after_discount"),
+              "client": ("get_order", "total_after_discount", "/api/orders/"),
+          }
+          for name, index_root in fixtures.items():
+              manifest = json.loads((index_root / "manifest.json").read_text())
+              chunks = [
+                  json.loads(line)
+                  for line in (index_root / "chunks.jsonl").read_text().splitlines()
+              ]
+              combined = "\\n".join(item["text"] for item in chunks)
+              assert manifest["stats"]["files"] > 0, name
+              assert manifest["commit_sha"], name
+              assert chunks, name
+              assert all(token in combined for token in required[name]), name
+              print(
+                  f"D40 {name} ingestion: commit={manifest['commit_sha']} "
+                  f"files={manifest['stats']['files']} chunks={len(chunks)}"
+              )
+          PY
+
