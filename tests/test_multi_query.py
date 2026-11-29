@@ -118,7 +118,12 @@ def test_multi_query_falls_back_inside_scope_and_keeps_citation_provenance(tmp_p
     root, service, model, registry = setup(
         tmp_path,
         {
-            "idx_a": [make_result(make_chunk("a1", "only one focused chunk"))],
+            "idx_a": [
+                make_result(
+                    make_chunk("a1", "unrelated focused chunk"),
+                    score=0.2,
+                )
+            ],
             "idx_b": [
                 make_result(make_chunk("b1", "fallback one")),
                 make_result(make_chunk("b2", "fallback two")),
