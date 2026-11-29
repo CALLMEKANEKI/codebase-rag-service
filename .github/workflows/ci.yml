@@ -118,8 +118,8 @@ jobs:
 
           root = Path(os.environ["RUNNER_TEMP"])
           fixtures = {
-              "api": root / "rag-index-d40-api",
-              "client": root / "rag-index-d40-client",
+              "api": root / "d40-indexes" / "idx_d40_orders_api_ci",
+              "client": root / "d40-indexes" / "idx_d40_orders_client_ci",
           }
           required = {
               "api": ("get_order", "total_after_discount"),
