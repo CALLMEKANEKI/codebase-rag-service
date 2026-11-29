@@ -45,7 +45,7 @@ def _release_orchestration_capacity(_future: Any) -> None:
 
 
 def _relevant_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
-    """Keep non-empty candidates whose normalized retrieval relevance clears the gate."""
+    """Keep non-empty candidates whose normalized relevance clears the gate."""
     relevant = []
     for item in results:
         if not str(item.chunk.get("text") or "").strip():
@@ -458,7 +458,10 @@ def run_multi_query(
     # return top-k chunks even when none answers the question.
     focus_sufficient = (
         not focus_repository_ids
-        or any(item["outcome"] == "searched_with_evidence" for item in focused_outcomes)
+        or any(
+            item["outcome"] == "searched_with_evidence"
+            for item in focused_outcomes
+        )
     )
 
     fallback_triggered = bool(
