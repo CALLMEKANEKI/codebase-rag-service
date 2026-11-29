@@ -314,9 +314,7 @@ def run_multi_query(
                 raise
             retrieval.add_done_callback(_release_retrieval_capacity)
             try:
-                candidates = _relevant_results(
-                    retrieval.result(timeout=source_timeout)
-                )
+                candidates = _relevant_results(retrieval.result(timeout=source_timeout))
             except FutureTimeoutError:
                 retrieval.cancel()
                 outcome.update(outcome="failed", reason="timeout")
@@ -456,12 +454,8 @@ def run_multi_query(
     # A Focus is sufficient only when at least one retrieved chunk clears the
     # relevance gate. Raw candidate count is not evidence: dense retrieval can
     # return top-k chunks even when none answers the question.
-    focus_sufficient = (
-        not focus_repository_ids
-        or any(
-            item["outcome"] == "searched_with_evidence"
-            for item in focused_outcomes
-        )
+    focus_sufficient = not focus_repository_ids or any(
+        item["outcome"] == "searched_with_evidence" for item in focused_outcomes
     )
 
     fallback_triggered = bool(
