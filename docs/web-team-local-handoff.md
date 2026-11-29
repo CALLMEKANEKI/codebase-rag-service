@@ -222,3 +222,15 @@ The earlier statements above that the multi-index unit tests had not been run ar
 
 This does **not** constitute live ingestion/query against two independent hosted repositories, real LLM provider validation, or browser-driven Web↔RAG E2E. No Eval Runner, Test-set evaluation or retrieval benchmark was run. PR #10 remains open/unmerged; no deployment.
 
+### D40 two-repository smoke update — 2026-11-29
+
+CI [#249](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46235414446) passed. In addition to 181 passing pytest tests, lint/format/OpenAPI validation and existing dataset checks, CI now:
+- Creates two independent temporary local Git repositories from the Python API and client fixtures.
+- Runs the real RAG ingestion CLI for each repository, producing 4 API chunks and 2 client chunks.
+- Feeds the ingested chunks through `run_multi_query` using deterministic retrieval/model adapters.
+- Confirms 2 repository-aware citations, 6 context sources and one final generation call.
+
+Fixture commit SHAs from this run: API `0bb5edb75a93f5addb40f36040126ae1e405c790`; client `6e943eba29630dd56467ede776896da3904f9b2a`.
+
+This is a RAG service integration smoke, not live dense-vector retrieval, real LLM provider validation or browser-driven Web↔RAG E2E. No Test-set evaluation was run. The Dev retrieval-evaluation workflow's push-triggered result is not currently accessible through the available workflow lookup, so no benchmark metrics are claimed.
+
