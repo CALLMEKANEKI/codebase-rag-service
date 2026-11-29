@@ -504,18 +504,30 @@ def test_focus_falls_back_when_only_low_relevance_chunks_are_retrieved(tmp_path)
         tmp_path,
         {
             "idx_a": [
-                make_result(make_chunk(f"a{i}", "unrelated API endpoint documentation"), score=0.2)
+                make_result(
+                    make_chunk(f"a{i}", "unrelated API endpoint documentation"),
+                    score=0.2,
+                )
                 for i in range(1, 5)
             ],
             "idx_b": [
-                make_result(make_chunk("b1", "client parses total_after_discount from API response"), score=0.91)
+                make_result(
+                    make_chunk(
+                        "b1",
+                        "client parses total_after_discount from API response",
+                    ),
+                    score=0.91,
+                )
             ],
         },
         rows,
     )
 
     result = run_multi_query(
-        question="How does the Python client read total_after_discount from the API response?",
+        question=(
+            "How does the Python client read total_after_discount "
+            "from the API response?"
+        ),
         scope=[
             {"repository_id": "repo-a", "index_id": "idx_a", "display_name": "A"},
             {"repository_id": "repo-b", "index_id": "idx_b", "display_name": "B"},
