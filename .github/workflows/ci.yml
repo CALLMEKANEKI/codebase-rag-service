@@ -106,11 +106,11 @@ jobs:
           python -m rag.cli ingest \
             --local-path tests/fixtures/d40_orders_api \
             --index-id idx_d40_orders_api_ci \
-            --output "$RUNNER_TEMP/rag-index-d40-api"
+            --output "$RUNNER_TEMP/d40-indexes/idx_d40_orders_api_ci"
           python -m rag.cli ingest \
             --local-path tests/fixtures/d40_orders_client \
             --index-id idx_d40_orders_client_ci \
-            --output "$RUNNER_TEMP/rag-index-d40-client"
+            --output "$RUNNER_TEMP/d40-indexes/idx_d40_orders_client_ci"
           python - <<'PY'
           import json
           import os
@@ -140,5 +140,111 @@ jobs:
                   f"D40 {name} ingestion: commit={manifest['commit_sha']} "
                   f"files={manifest['stats']['files']} chunks={len(chunks)}"
               )
+          PY
+
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from types import SimpleNamespace
+
+          from rag.generation.multi_query import run_multi_query
+          from rag.retrieval.dense import RetrievedChunk
+
+          index_root = Path(os.environ["RUNNER_TEMP"]) / "d40-indexes"
+          index_ids = ("idx_d40_orders_api_ci", "idx_d40_orders_client_ci")
+          repository_ids = ("repo-d40-orders-api", "repo-d40-orders-client")
+          display_names = ("orders-api", "orders-client")
+          manifests = {}
+          chunks_by_index = {}
+          for index_id in index_ids:
+              root = index_root / index_id
+              manifests[index_id] = json.loads((root / "manifest.json").read_text())
+              chunks_by_index[index_id] = [
+                  json.loads(line)
+                  for line in (root / "chunks.jsonl").read_text().splitlines()
+              ]
+
+          class IngestedChunkRetriever:
+              def retrieve(self, index_id, question, top_k=10):
+                  return [
+                      RetrievedChunk(chunk=chunk, score=1.0 / rank, rank=rank)
+                      for rank, chunk in enumerate(chunks_by_index[index_id][:top_k], 1)
+                  ]
+
+          class RecordingModel:
+              calls = 0
+
+              def generate(self, *, question, context):
+                  self.calls += 1
+                  assert "api/main.py" in context
+                  assert "client/orders.py" in context
+                  return SimpleNamespace(
+                      text=(
+                          "The API exposes the discounted total in its order "
+                          "response [1]. The Python client calls the endpoint "
+                          "and reads that field from JSON [2]."
+                      ),
+                      input_tokens=12,
+                      output_tokens=18,
+                  )
+
+          class FixtureRegistry:
+              def get(self, index_id):
+                  manifest = manifests.get(index_id)
+                  if manifest is None:
+                      return None
+                  return {
+                      "status": "ready",
+                      "commit_sha": manifest["commit_sha"],
+                  }
+
+          model = RecordingModel()
+          service = SimpleNamespace(
+              retriever=IngestedChunkRetriever(),
+              language_model=model,
+          )
+          result = run_multi_query(
+              question=(
+                  "How does the API expose total_after_discount and how does "
+                  "the Python client consume it?"
+              ),
+              scope=[
+                  {
+                      "repository_id": repository_id,
+                      "index_id": index_id,
+                      "display_name": display_name,
+                  }
+                  for repository_id, index_id, display_name in zip(
+                      repository_ids, index_ids, display_names, strict=True
+                  )
+              ],
+              focus_repository_ids=[],
+              top_k=8,
+              mode="dense",
+              rerank=False,
+              query_service=service,
+              registry=FixtureRegistry(),
+              index_storage_path=index_root,
+              debug=True,
+          )
+          assert result["execution_status"] == "completed"
+          assert result["answer_status"] == "answered"
+          assert {
+              item["repository_id"] for item in result["citations"]
+          } == set(repository_ids)
+          assert {
+              item["index_id"] for item in result["citations"]
+          } == set(index_ids)
+          assert {
+              item["commit_sha"] for item in result["citations"]
+          } == {manifests[index_id]["commit_sha"] for index_id in index_ids}
+          assert model.calls == 1
+          print(
+              "D40 multi-repository orchestration smoke: "
+              f"citations={len(result['citations'])} "
+              f"context_sources={result['debug']['context_source_count']} "
+              f"generation_calls={model.calls}"
+          )
           PY
 
