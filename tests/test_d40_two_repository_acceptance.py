@@ -205,7 +205,7 @@ def _single_repository_request(client):
                 }
             ],
             "focus_repository_ids": [],
-            "options": {"mode": "dense", "rerank": false},
+            "options": {"mode": "dense", "rerank": False},
         },
     )
 
