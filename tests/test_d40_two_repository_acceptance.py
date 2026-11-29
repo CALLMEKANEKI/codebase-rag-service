@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from fastapi.testclient import TestClient
+
+from api.main import create_app
+from rag.config import Settings
+from rag.generation.base import LLMError
 from rag.generation.multi_query import run_multi_query
 from rag.retrieval.dense import RetrievedChunk
 
@@ -165,3 +170,65 @@ def test_two_repository_query_keeps_duplicate_symbols_and_citation_provenance(
     }
     assert result["debug"]["context_source_count"] == 4
     assert model.calls == 1
+
+
+def _make_api_client(tmp_path, language_model):
+    settings = Settings(
+        rag_api_key="test-key",
+        index_storage_path=tmp_path,
+        index_registry_path=tmp_path / "registry.sqlite",
+    )
+    service = SimpleNamespace(
+        retriever=TwoRepositoryRetriever(),
+        language_model=language_model,
+    )
+    app = create_app(query_service=service, settings=settings)
+    app.state.registry = ReadyRegistry()
+    index_root = tmp_path / "idx_api"
+    index_root.mkdir(exist_ok=True)
+    (index_root / "manifest.json").write_text("{}", encoding="utf-8")
+    return TestClient(app)
+
+
+def _single_repository_request(client):
+    return client.post(
+        "/v1/query/multi",
+        headers={"X-API-Key": "test-key"},
+        json={
+            "question": "Explain total_after_discount",
+            "scope": [
+                {
+                    "repository_id": "repo-api",
+                    "index_id": "idx_api",
+                    "display_name": "Orders API",
+                }
+            ],
+            "focus_repository_ids": [],
+        },
+    )
+
+
+def test_multi_query_endpoint_maps_generation_failure_to_502(tmp_path):
+    class FailedLanguageModel:
+        def generate(self, *, question, context):
+            raise LLMError("provider unavailable")
+
+    with _make_api_client(tmp_path, FailedLanguageModel()) as client:
+        response = _single_repository_request(client)
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "LLM_ERROR"
+    assert response.json()["error"]["details"] == {}
+
+
+def test_multi_query_endpoint_maps_generation_timeout_to_504(tmp_path):
+    class TimedOutLanguageModel:
+        def generate(self, *, question, context):
+            raise TimeoutError("provider timed out")
+
+    with _make_api_client(tmp_path, TimedOutLanguageModel()) as client:
+        response = _single_repository_request(client)
+
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "TIMEOUT"
+    assert response.json()["error"]["details"] == {}
