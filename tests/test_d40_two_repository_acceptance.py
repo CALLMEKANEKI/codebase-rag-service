@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import ClassVar
 
 from fastapi.testclient import TestClient
 
@@ -14,7 +15,7 @@ from rag.retrieval.dense import RetrievedChunk
 class TwoRepositoryRetriever:
     """Deterministic two-repository fixture with intentionally similar symbols."""
 
-    chunks = {
+    chunks: ClassVar[dict[str, list[dict[str, object]]]] = {
         "idx_api": [
             {
                 "chunk_id": "api-orders-endpoint",
@@ -100,7 +101,7 @@ class RecordingLanguageModel:
 
 
 class ReadyRegistry:
-    rows = {
+    rows: ClassVar[dict[str, dict[str, str]]] = {
         "idx_api": {"status": "ready", "commit_sha": "a" * 40},
         "idx_client": {"status": "ready", "commit_sha": "b" * 40},
     }
