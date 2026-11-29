@@ -80,8 +80,7 @@ class HybridRetriever:
             # Dense semantic similarity carries more weight; BM25 provides a
             # lexical boost without making a single shared token sufficient.
             item["relevance_score"] = (
-                0.7 * item["dense_relevance"]
-                + 0.3 * item["lexical_relevance"]
+                0.7 * item["dense_relevance"] + 0.3 * item["lexical_relevance"]
             )
 
         ordered = sorted(
