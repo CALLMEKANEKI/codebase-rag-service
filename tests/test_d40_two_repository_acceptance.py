@@ -109,6 +109,9 @@ class ReadyRegistry:
     def get(self, index_id):
         return self.rows.get(index_id)
 
+    def mark_interrupted_jobs_failed(self):
+        pass
+
 
 def test_two_repository_query_keeps_duplicate_symbols_and_citation_provenance(
     tmp_path,
