@@ -114,3 +114,15 @@ changed with `--context-max-chars`. Token counts and downstream answer/citation
 quality remain unmeasured. Run the two Dev dataset files separately and retain
 their outputs as separate experiment runs rather than combining translated
 question sets.
+
+## Owner authorization record — 2026-11-29
+
+The project owner has now authorized the next-plan **development-only retrieval-quality run**. This authorization is limited to the pinned Vietnamese Dev dataset `eval/datasets/dev/E2_Dev_24.jsonl` through the existing Development retrieval evaluation workflow.
+
+- Allowed: Dense, BM25, Hybrid, Hybrid + Reranker comparisons and the R28 context-header ablation on the Dev split.
+- Keep both pinned corpus snapshots and exact commit SHAs unchanged.
+- Do not read or evaluate `eval/datasets/test/`; CI dataset validation is not Test-set evaluation.
+- Do not call Gemini/OpenRouter or infer answer/citation quality from retrieval metrics.
+- Preserve raw per-question output, aggregate summary, and run metadata as a workflow artifact.
+- This run does not constitute D40 multi-index Web↔RAG E2E acceptance; it measures the underlying retrieval variants only.
+
