@@ -1,7 +1,7 @@
 # D40 — Consolidated Multi-Index API Contract Review (v2)
 
 Date: 2026-11-24  
-Status: **Approved Contract v2 (2026-11-25); RAG OpenAPI v0.3 updated. Implementation remains a separate approval gate.**  
+Status: **Approved Contract v2 (2026-11-25); RAG implementation and CI validation completed on the open PR branch (2026-11-29). Web integration/E2E acceptance remains pending.**  
 Supersedes the open review questions in [the original proposal](d40-multi-index-api-contract-proposal.md). The original proposal is retained as review history.
 
 ## 1. Inputs and authority
@@ -500,3 +500,16 @@ This owner decision closes the product question previously listed in §12. The c
 - [Historical Web ↔ RAG local E2E baseline (2026-11-21)](https://github.com/MinhVu309/codebase-rag-web/blob/main/docs/reports/e2e-local-2026-11-21.md).
 
 **OpenAPI update:** `contracts/openapi.yaml` now contains the approved additive `POST /v1/query/multi` contract and supporting schemas. Legacy `POST /v1/query` is retained. No implementation, CI, E2E or benchmark has been run as part of this approval/update.
+
+
+## 14. RAG implementation and validation status — 2026-11-29
+
+The earlier approval-gate statements above describe the state at the time of the 2026-11-25 contract approval. The owner subsequently authorized implementation. Current RAG status:
+
+- Implementation branch: `work/wp6-retrieval-reranking`; PR #10 remains open and unmerged.
+- Latest validated code/test commit: `d87da955fce3367c22cef1090614752ce3726d9d`.
+- CI run [#241](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46234973123) passed: OpenAPI validation, Ruff lint/format, **181 pytest tests passed (1 warning)**, dataset validation and pinned Flask ingestion smoke test.
+- The new deterministic two-repository acceptance fixture verifies repository separation, citation provenance, one final generation, and HTTP 502/504 error mapping.
+- §4.5 now distinguishes RAG-originated per-source outcomes from Web-side snapshot-only `unknown / request_failed` and `unknown / outcome_missing` values. The latter are not part of the RAG response schema.
+
+This validation does not constitute live ingestion/query against two separately hosted fixture repositories, a real LLM provider call, or browser-driven Web↔RAG E2E acceptance. No Eval Runner, Test-set evaluation or retrieval benchmark was run. Merge and deployment remain separate approval gates.
