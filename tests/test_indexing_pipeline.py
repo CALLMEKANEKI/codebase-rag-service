@@ -96,3 +96,48 @@ def test_indexing_pipeline_stops_when_cancelled_after_clone(tmp_path, monkeypatc
         pass
     else:
         raise AssertionError("cancelled job should stop before parsing")
+
+
+
+def test_indexing_pipeline_rejects_repository_without_supported_python_files(
+    tmp_path, monkeypatch
+):
+    def fake_clone(repo_url, destination, ref=None):
+        destination = Path(destination)
+        destination.mkdir(parents=True)
+        (destination / "package.json").write_text(
+            '{"name": "javascript-only"}',
+            encoding="utf-8",
+        )
+        (destination / "src").mkdir()
+        (destination / "src" / "index.ts").write_text(
+            "export const answer = 42;",
+            encoding="utf-8",
+        )
+        return "d" * 40
+
+    monkeypatch.setattr("rag.indexing_pipeline.clone_repository", fake_clone)
+    statuses = []
+
+    try:
+        run_indexing(
+            index_id="idx_js_only",
+            repo_url="https://github.com/example/js-only",
+            ref="main",
+            index_root=tmp_path / "idx_js_only",
+            embedder=FakeEmbedder(),
+            store=FakeStore(),
+            update_status=lambda **values: statuses.append(values),
+            cancelled=threading.Event(),
+        )
+    except ValueError as exc:
+        assert str(exc) == "Repository contains no supported source files (.py)"
+    else:
+        raise AssertionError("repository without supported files must be rejected")
+
+    assert statuses[-1] == {
+        "status": "failed",
+        "stage": "parsing",
+        "error_code": "INVALID_REPO",
+        "error_message": "Repository contains no supported source files (.py)",
+    }
