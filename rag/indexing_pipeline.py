@@ -23,6 +23,10 @@ from rag.vectorstore.base import VectorStore
 MAX_CHUNKS = 20_000
 
 
+class UnsupportedRepositoryError(ValueError):
+    """Raised when a repository has no source files supported by ingestion."""
+
+
 class IndexCancelled(RuntimeError):
     pass
 
@@ -58,6 +62,10 @@ def run_indexing(
                     max_total_bytes=50 * 1024 * 1024,
                 ),
             )
+            if not report.files:
+                raise UnsupportedRepositoryError(
+                    "Repository contains no supported source files (.py)"
+                )
             update_status(total_files=len(report.files), files_done=0)
             manifest = create_snapshot(
                 source_root,
@@ -141,6 +149,14 @@ def run_indexing(
             error_message=None,
         )
     except IndexCancelled:
+        raise
+    except UnsupportedRepositoryError as exc:
+        update_status(
+            status="failed",
+            stage="parsing",
+            error_code="INVALID_REPO",
+            error_message=str(exc),
+        )
         raise
     except RepositoryLimitError:
         update_status(

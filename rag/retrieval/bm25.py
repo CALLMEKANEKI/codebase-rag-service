@@ -170,7 +170,12 @@ class BM25Index:
                 )
             )
             return [
-                RetrievedChunk(chunk=payload, score=score, rank=rank)
+                RetrievedChunk(
+                    chunk=payload,
+                    score=score,
+                    rank=rank,
+                    relevance_score=score / (score + 1.0),
+                )
                 for rank, (score, payload) in enumerate(scored[:top_k], start=1)
             ]
 
