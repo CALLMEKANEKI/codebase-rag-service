@@ -37,7 +37,12 @@ class HybridRetriever:
             key = str(result.chunk.get("chunk_id") or id(result.chunk))
             item = fused.setdefault(
                 key,
-                {"chunk": result.chunk, "score": 0.0, "relevance_score": 0.0},
+                {
+                    "chunk": result.chunk,
+                    "score": 0.0,
+                    "dense_relevance": 0.0,
+                    "lexical_relevance": 0.0,
+                },
             )
             item["score"] += 1.0 / (self.rrf_k + result.rank)
             dense_relevance = (
@@ -45,8 +50,8 @@ class HybridRetriever:
                 if result.relevance_score is not None
                 else result.score
             )
-            item["relevance_score"] = max(
-                item["relevance_score"],
+            item["dense_relevance"] = max(
+                item["dense_relevance"],
                 max(0.0, min(1.0, float(dense_relevance))),
             )
 
@@ -54,7 +59,12 @@ class HybridRetriever:
             key = str(result.chunk.get("chunk_id") or id(result.chunk))
             item = fused.setdefault(
                 key,
-                {"chunk": result.chunk, "score": 0.0, "relevance_score": 0.0},
+                {
+                    "chunk": result.chunk,
+                    "score": 0.0,
+                    "dense_relevance": 0.0,
+                    "lexical_relevance": 0.0,
+                },
             )
             item["score"] += 1.0 / (self.rrf_k + result.rank)
             lexical_relevance = (
@@ -62,9 +72,16 @@ class HybridRetriever:
                 if result.relevance_score is not None
                 else result.score / (result.score + 1.0)
             )
-            item["relevance_score"] = max(
-                item["relevance_score"],
+            item["lexical_relevance"] = max(
+                item["lexical_relevance"],
                 max(0.0, min(1.0, float(lexical_relevance))),
+            )
+        for item in fused.values():
+            # Dense semantic similarity carries more weight; BM25 provides a
+            # lexical boost without making a single shared token sufficient.
+            item["relevance_score"] = (
+                0.7 * item["dense_relevance"]
+                + 0.3 * item["lexical_relevance"]
             )
 
         ordered = sorted(
