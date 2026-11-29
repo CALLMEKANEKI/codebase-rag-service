@@ -300,3 +300,18 @@ A citation opening at the correct path/line proves navigation integrity only; it
 Keep the 2026-11-21 report unchanged. Its 18-query latency and 82/82 citation-opening results remain historical baseline observations only; they do not validate D40.
 
 **Status:** an initial RAG multi-index implementation and focused unit-test cases are present on the RAG branch. The tests have not been run; Web implementation and D40 E2E acceptance are still pending.
+
+## 8. RAG service validation update — 2026-11-29
+
+This dated update supersedes the earlier status statements in this document that the RAG multi-index tests had not yet been run.
+
+- Branch: `work/wp6-retrieval-reranking`.
+- Latest validated code/test commit: `d87da955fce3367c22cef1090614752ce3726d9d`.
+- GitHub Actions CI run [#241](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46234973123): **success**.
+- OpenAPI validation, Ruff lint, Ruff format and pytest all passed: **181 passed, 1 warning**.
+- Dataset-validation job passed: Vietnamese Dev dataset validation, English Dev dataset validation, Test dataset validation only (no Test evaluation), and pinned Flask ingestion smoke test.
+- Added `tests/test_d40_two_repository_acceptance.py`: deterministic two-repository API/client fixture, intentionally overlapping `get_order` symbol names, per-repository citation/index/commit provenance assertions, one-generation assertion, and HTTP 502/504 mapping tests for provider failure/timeout.
+- Updated Contract v2 §4.5 to define Web-side snapshot-only `unknown / request_failed` and `unknown / outcome_missing`. These values are not emitted by RAG and are not part of the RAG OpenAPI outcome enum.
+
+**Evidence boundary:** this is automated RAG orchestrator/API contract coverage with deterministic retrieval and model doubles. It is not a live ingestion/query run against two separately hosted Git repositories, not a real Gemini/OpenRouter provider call, and not browser-driven Web↔RAG E2E acceptance. No Eval Runner, Test-set evaluation, or retrieval benchmark was run. The historical 2026-11-21 E2E report remains unchanged. PR #10 remains open and unmerged; no deployment was performed.
+
