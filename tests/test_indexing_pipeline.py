@@ -98,7 +98,6 @@ def test_indexing_pipeline_stops_when_cancelled_after_clone(tmp_path, monkeypatc
         raise AssertionError("cancelled job should stop before parsing")
 
 
-
 def test_indexing_pipeline_rejects_repository_without_supported_python_files(
     tmp_path, monkeypatch
 ):
