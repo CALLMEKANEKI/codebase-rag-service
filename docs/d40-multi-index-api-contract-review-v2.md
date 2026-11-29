@@ -513,3 +513,14 @@ The earlier approval-gate statements above describe the state at the time of the
 - §4.5 now distinguishes RAG-originated per-source outcomes from Web-side snapshot-only `unknown / request_failed` and `unknown / outcome_missing` values. The latter are not part of the RAG response schema.
 
 This validation does not constitute live ingestion/query against two separately hosted fixture repositories, a real LLM provider call, or browser-driven Web↔RAG E2E acceptance. No Eval Runner, Test-set evaluation or retrieval benchmark was run. Merge and deployment remain separate approval gates.
+
+### 14.1 Two-repository ingestion/orchestration smoke — CI #249 (2026-11-29)
+
+- CI [#249](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46235414446) passed: 181 pytest tests, OpenAPI validation, Ruff lint/format, dataset-validation and ingestion checks.
+- Two independent temporary local Git repositories were created from the API/client fixtures and ingested into separate indexes.
+- API fixture commit: `0bb5edb75a93f5addb40f36040126ae1e405c790` (1 file, 4 chunks).
+- Client fixture commit: `6e943eba29630dd56467ede776896da3904f9b2a` (1 file, 2 chunks).
+- `run_multi_query` smoke over the ingested chunks produced 2 provenance-bearing citations, 6 context sources and one generation call using deterministic adapters.
+
+This is service-level ingestion/orchestration coverage. It is not live Qdrant/dense-vector retrieval, real provider execution, or Web browser E2E. No Test-set evaluation or verified retrieval benchmark metrics are available.
+
