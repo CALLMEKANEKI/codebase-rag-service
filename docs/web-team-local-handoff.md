@@ -210,3 +210,15 @@ Contract behavior:
 - The browser-facing Web DTO must replace RAG index IDs with Web repository IDs and display names. Do not expose `index_id` in browser responses, history, or citations.
 
 This branch contains the initial RAG implementation only. Do not treat it as D40 acceptance: the added unit tests and Web/RAG E2E have not yet been run.
+
+## 10. RAG D40 validation update — 2026-11-29
+
+The earlier statements above that the multi-index unit tests had not been run are historical and are superseded by this update.
+
+- RAG branch `work/wp6-retrieval-reranking`, validated commit `d87da955fce3367c22cef1090614752ce3726d9d`.
+- CI run [#241](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46234973123) passed: OpenAPI validation, Ruff lint/format, **181 pytest tests passed (1 warning)**, dataset validation, and pinned Flask ingestion smoke test.
+- A deterministic two-repository API/client fixture now covers overlapping function names, one final generation, repository/index/commit citation provenance, and HTTP 502/504 provider failure/timeout mapping.
+- Contract v2 §4.5 clarifies Web-side snapshot-only `unknown / request_failed` and `unknown / outcome_missing`; RAG does not emit these values.
+
+This does **not** constitute live ingestion/query against two independent hosted repositories, real LLM provider validation, or browser-driven Web↔RAG E2E. No Eval Runner, Test-set evaluation or retrieval benchmark was run. PR #10 remains open/unmerged; no deployment.
+
