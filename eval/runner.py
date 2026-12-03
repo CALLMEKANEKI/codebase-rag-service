@@ -359,6 +359,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 relevant = record["relevant"]
                 answerable = record["answerable"]
                 for variant in VARIANTS:
+                    print(f"[eval] {record.get('id')} variant={variant}", file=sys.stderr, flush=True)
                     retrieval_started = time.perf_counter()
                     reranker_ms = None
                     candidate_count = 0
