@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import platform
 import statistics
 import subprocess
@@ -24,12 +25,14 @@ from eval.tools.corpus import (
 from eval.tools.symbols import decode_source, symbols_for_source
 from rag.embeddings.cache import CachedEmbedder, SQLiteEmbeddingCache
 from rag.embeddings.sentence_transformer import SentenceTransformerEmbedder
+from rag.embeddings.openrouter import OpenRouterEmbedder
 from rag.generation.context import build_context
 from rag.parsing.chunking import CHUNKER_VERSION, chunk_python_bytes
 from rag.retrieval.bm25 import BM25Index, BM25Retriever
 from rag.retrieval.dense import DenseRetriever
 from rag.retrieval.hybrid import HybridRetriever
 from rag.retrieval.reranker import CrossEncoderReranker
+from rag.retrieval.openrouter_reranker import OpenRouterReranker
 from rag.vectorstore.qdrant_store import QdrantVectorStore
 
 VARIANTS = ("dense", "bm25", "hybrid", "hybrid_rerank")
@@ -226,7 +229,26 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     qdrant_path = output_dir / "qdrant"
     cache_path = output_dir / "embedding_cache.sqlite"
     bm25_root = index_root
-    embedder_base = SentenceTransformerEmbedder(args.model, args.device)
+    embedding_model = args.model or os.getenv("OPENROUTER_EMBEDDING_MODEL")
+    if args.embedding_provider == "openrouter":
+        if not embedding_model:
+            raise ConfigurationError(
+                "Set --model or OPENROUTER_EMBEDDING_MODEL when using OpenRouter embeddings"
+            )
+        embedder_base = OpenRouterEmbedder(
+            embedding_model,
+            base_url=args.openrouter_base_url,
+            timeout=args.openrouter_timeout,
+            max_retries=args.openrouter_max_retries,
+            batch_size=args.embedding_api_batch_size,
+            dimension=args.embedding_dimension,
+        )
+    else:
+        embedder_base = SentenceTransformerEmbedder(
+            embedding_model or "sentence-transformers/all-MiniLM-L6-v2",
+            args.device,
+        )
+    embedding_model = embedder_base.model_name
     cache = SQLiteEmbeddingCache(
         cache_path,
         chunker_version=CHUNKER_VERSION,
@@ -234,7 +256,30 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     )
     embedder = CachedEmbedder(embedder_base, cache)
     store = QdrantVectorStore(path=qdrant_path)
-    reranker = CrossEncoderReranker(args.reranker_model, device=args.reranker_device)
+    reranker_model = args.reranker_model or os.getenv("OPENROUTER_RERANKER_MODEL")
+    if args.reranker_provider == "openrouter":
+        if not reranker_model:
+            raise ConfigurationError(
+                "Set --reranker-model or OPENROUTER_RERANKER_MODEL when using OpenRouter reranking"
+            )
+        reranker = OpenRouterReranker(
+            reranker_model,
+            base_url=args.openrouter_base_url,
+            timeout=args.openrouter_timeout,
+            max_retries=args.openrouter_max_retries,
+        )
+    else:
+        reranker = CrossEncoderReranker(
+            reranker_model or "cross-encoder/ms-marco-MiniLM-L-6-v2",
+            device=args.reranker_device,
+        )
+    print(
+        f"[eval] providers: embedding={args.embedding_provider} ({embedding_model}); "
+        f"reranker={args.reranker_provider} ({reranker.model_name})",
+        file=sys.stderr,
+        flush=True,
+    )
+    raw_path.touch(exist_ok=True)
     bm25_root.mkdir(parents=True, exist_ok=True)
 
     index_metadata: dict[str, Any] = {}
@@ -243,6 +288,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         for repo_id in active_repos:
             profile = profiles[repo_id]
             index_id = "eval_" + profile.id_prefix
+            print(f"[eval] indexing {repo_id}...", file=sys.stderr, flush=True)
             started = time.perf_counter()
             chunks, file_count = _build_chunks(
                 repo_id, repo_roots[repo_id], profile, index_id
@@ -254,6 +300,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 index_id, chunks, batch_size=args.batch_size
             )
             build_ms = (time.perf_counter() - started) * 1000
+            print(f"[eval] indexed {repo_id}: {len(chunks)} chunks in {build_ms:.0f} ms", file=sys.stderr, flush=True)
             dense = DenseRetriever(embedder, store)
             bm25 = BM25Retriever(bm25_root)
             hybrid = HybridRetriever(dense, bm25, rrf_k=args.rrf_k)
@@ -274,9 +321,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 .st_size,
                 "dense_store_bytes_after_index": _directory_size(qdrant_path),
                 "embedding_model": embedder.model_name,
-                "embedding_device": embedder_base.device,
+                "embedding_device": getattr(embedder_base, "device", "remote_api"),
             }
 
+        print("[eval] warming retrieval paths...", file=sys.stderr, flush=True)
         # Warm lazy BM25 loading and the embedding path before collecting latency.
         first_question_by_repo = {
             repo_id: next(row["question"] for row in records if row["repo"] == repo_id)
@@ -289,14 +337,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             item["bm25"].retrieve(index_id, question, top_k=args.top_k)
 
         # Load the cross-encoder before timing queries so every reranker query is warm.
-        reranker_load_started = time.perf_counter()
-        reranker._get_scorer()
-        reranker_load_ms = (time.perf_counter() - reranker_load_started) * 1000
+        reranker_load_ms = None
+        reranker_warm = args.reranker_provider == "local"
+        if args.reranker_provider == "local":
+            reranker_load_started = time.perf_counter()
+            reranker._get_scorer()
+            reranker_load_ms = (time.perf_counter() - reranker_load_started) * 1000
+        print("[eval] starting question-level retrieval and reranking...", file=sys.stderr, flush=True)
 
         raw_rows: list[dict[str, Any]] = []
         context_rows: list[dict[str, Any]] = []
         with raw_path.open("w", encoding="utf-8", newline="\n") as raw_file:
-            for record in records:
+            for question_number, record in enumerate(records, start=1):
+                print(f"[eval] question {question_number}/{len(records)}: {record.get('id')}", file=sys.stderr, flush=True)
                 repo_id = record["repo"]
                 components = retrievers[repo_id]
                 index_id = components["index_id"]
@@ -436,10 +489,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     repo_id: profiles[repo_id].commit_sha for repo_id in active_repos
                 },
                 "embedding_model": embedder.model_name,
-                "embedding_device": embedder_base.device,
-                "reranker_model": args.reranker_model,
+                "embedding_provider": args.embedding_provider,
+                "embedding_device": getattr(embedder_base, "device", "remote_api"),
+                "reranker_model": reranker.model_name,
+                "reranker_provider": args.reranker_provider,
                 "reranker_device_requested": args.reranker_device,
-                "reranker_warm": True,
+                "reranker_warm": reranker_warm,
                 "reranker_load_ms": reranker_load_ms,
                 "top_k": args.top_k,
                 "bm25_k1": 1.5,
@@ -458,6 +513,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     "cross-encoder loaded before timing; sequential per-question execution"
                 ),
                 "cache_state": "persistent SQLite cache; see output directory",
+                "provider_usage": {
+                    "embedding": getattr(embedder_base, "usage", None),
+                    "reranker": getattr(reranker, "usage", None),
+                },
             },
             "index": index_metadata,
             "context_ablation": context_summary,
@@ -478,6 +537,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     finally:
         store.close()
         cache.close()
+        if hasattr(embedder_base, "close"):
+            embedder_base.close()
+        if hasattr(reranker, "close"):
+            reranker.close()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -489,11 +552,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fastapi-root", type=Path, required=True)
     parser.add_argument("--flask-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("eval/results/dev"))
-    parser.add_argument("--model", default="sentence-transformers/all-MiniLM-L6-v2")
+    parser.add_argument("--embedding-provider", choices=("local", "openrouter"), default="local")
+    parser.add_argument("--model", default=None, help="Embedding model ID; required for OpenRouter unless OPENROUTER_EMBEDDING_MODEL is set")
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    parser.add_argument(
-        "--reranker-model", default="cross-encoder/ms-marco-MiniLM-L-6-v2"
-    )
+    parser.add_argument("--reranker-provider", choices=("local", "openrouter"), default="local")
+    parser.add_argument("--reranker-model", default=None, help="Reranker model ID; required for OpenRouter unless OPENROUTER_RERANKER_MODEL is set")
+    parser.add_argument("--openrouter-base-url", default="https://openrouter.ai/api/v1")
+    parser.add_argument("--openrouter-timeout", type=float, default=60.0)
+    parser.add_argument("--openrouter-max-retries", type=int, default=3)
+    parser.add_argument("--embedding-api-batch-size", type=int, default=32)
+    parser.add_argument("--embedding-dimension", type=int, default=None, help="Optional known embedding dimension; otherwise inferred from a probe request")
     parser.add_argument("--reranker-device", default="auto")
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--candidate-multiplier", type=int, default=4)
@@ -508,11 +576,20 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        try:
+            from dotenv import load_dotenv
+            load_dotenv()
+        except ImportError:
+            pass
         if (
             args.top_k < 1
             or args.candidate_multiplier < 1
             or args.max_candidates < 1
             or args.context_max_chars < 1
+            or args.openrouter_timeout <= 0
+            or args.openrouter_max_retries < 0
+            or args.embedding_api_batch_size < 1
+            or (args.embedding_dimension is not None and args.embedding_dimension < 1)
         ):
             raise ConfigurationError(
                 "top-k and candidate-pool settings must be positive"
