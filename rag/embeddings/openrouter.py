@@ -72,7 +72,7 @@ class OpenRouterEmbedder:
                 response.raise_for_status()
                 body = response.json()
                 if not isinstance(body, dict):
-                    raise ValueError("OpenRouter embeddings response must be an object")
+                    raise TypeError("OpenRouter embeddings response must be an object")
                 return body
             except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
                 last_error = exc
