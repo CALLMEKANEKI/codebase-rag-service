@@ -93,7 +93,11 @@ def test_openrouter_reranker_maps_results_to_original_candidates():
     )
     candidates = [
         RetrievedChunk(
-            chunk={"file_path": "a.py", "qualname": "alpha", "text": "def alpha(): pass"},
+            chunk={
+                "file_path": "a.py",
+                "qualname": "alpha",
+                "text": "def alpha(): pass",
+            },
             score=0.8,
             rank=1,
         ),
