@@ -411,6 +411,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                         "ranked": _ranked_payload(ranked),
                     }
                     raw_file.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    raw_file.flush()
                     raw_rows.append(row)
 
         # R28: build both contexts from one identical Hybrid ranking.
