@@ -33,7 +33,9 @@ class OpenRouterEmbedder:
             raise ValueError("timeout, retries, and batch size are invalid")
         key = api_key or os.getenv("OPENROUTER_API_KEY")
         if not key:
-            raise RuntimeError("OPENROUTER_API_KEY is required for OpenRouter embeddings")
+            raise RuntimeError(
+                "OPENROUTER_API_KEY is required for OpenRouter embeddings"
+            )
         self._model_name = model_name
         self._dimension = dimension
         self._timeout = timeout
@@ -41,7 +43,10 @@ class OpenRouterEmbedder:
         self._batch_size = batch_size
         self._client = client or httpx.Client(
             base_url=base_url.rstrip("/") + "/",
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
             timeout=timeout,
         )
         self._owns_client = client is None
@@ -74,14 +79,24 @@ class OpenRouterEmbedder:
                 if not isinstance(body, dict):
                     raise TypeError("OpenRouter embeddings response must be an object")
                 return body
-            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
+            except (
+                httpx.TimeoutException,
+                httpx.TransportError,
+                httpx.HTTPStatusError,
+            ) as exc:
                 last_error = exc
-                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                status = (
+                    exc.response.status_code
+                    if isinstance(exc, httpx.HTTPStatusError)
+                    else None
+                )
                 retryable = status is None or status in (408, 429) or status >= 500
                 if not retryable or attempt >= self._max_retries:
                     break
                 time.sleep(min(2**attempt, 8))
-        raise RuntimeError(f"OpenRouter embeddings request failed: {last_error}") from last_error
+        raise RuntimeError(
+            f"OpenRouter embeddings request failed: {last_error}"
+        ) from last_error
 
     def _request_embeddings(self, texts: list[str]) -> list[list[float]]:
         if not texts:
@@ -123,7 +138,9 @@ class OpenRouterEmbedder:
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
         for offset in range(0, len(texts), self._batch_size):
-            vectors.extend(self._request_embeddings(texts[offset : offset + self._batch_size]))
+            vectors.extend(
+                self._request_embeddings(texts[offset : offset + self._batch_size])
+            )
         return vectors
 
     def embed_query(self, text: str) -> list[float]:
