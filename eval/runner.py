@@ -229,8 +229,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     qdrant_path = output_dir / "qdrant"
     cache_path = output_dir / "embedding_cache.sqlite"
     bm25_root = index_root
-    embedding_model = args.model or os.getenv("OPENROUTER_EMBEDDING_MODEL")
+    embedding_model = args.model
     if args.embedding_provider == "openrouter":
+        embedding_model = embedding_model or os.getenv("OPENROUTER_EMBEDDING_MODEL")
         if not embedding_model:
             raise ConfigurationError(
                 "Set --model or OPENROUTER_EMBEDDING_MODEL when using OpenRouter embeddings"
@@ -256,8 +257,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     )
     embedder = CachedEmbedder(embedder_base, cache)
     store = QdrantVectorStore(path=qdrant_path)
-    reranker_model = args.reranker_model or os.getenv("OPENROUTER_RERANKER_MODEL")
+    reranker_model = args.reranker_model
     if args.reranker_provider == "openrouter":
+        reranker_model = reranker_model or os.getenv("OPENROUTER_RERANKER_MODEL")
         if not reranker_model:
             raise ConfigurationError(
                 "Set --reranker-model or OPENROUTER_RERANKER_MODEL when using OpenRouter reranking"
