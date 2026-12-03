@@ -28,12 +28,17 @@ class OpenRouterReranker:
             raise ValueError("timeout and retries are invalid")
         key = api_key or os.getenv("OPENROUTER_API_KEY")
         if not key:
-            raise RuntimeError("OPENROUTER_API_KEY is required for OpenRouter reranking")
+            raise RuntimeError(
+                "OPENROUTER_API_KEY is required for OpenRouter reranking"
+            )
         self.model_name = model_name
         self._max_retries = max_retries
         self._client = client or httpx.Client(
             base_url=base_url.rstrip("/") + "/",
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
             timeout=timeout,
         )
         self._owns_client = client is None
@@ -55,14 +60,24 @@ class OpenRouterReranker:
                 if not isinstance(body, dict):
                     raise TypeError("OpenRouter rerank response must be an object")
                 return body
-            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
+            except (
+                httpx.TimeoutException,
+                httpx.TransportError,
+                httpx.HTTPStatusError,
+            ) as exc:
                 last_error = exc
-                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                status = (
+                    exc.response.status_code
+                    if isinstance(exc, httpx.HTTPStatusError)
+                    else None
+                )
                 retryable = status is None or status in (408, 429) or status >= 500
                 if not retryable or attempt >= self._max_retries:
                     break
                 time.sleep(min(2**attempt, 8))
-        raise RuntimeError(f"OpenRouter rerank request failed: {last_error}") from last_error
+        raise RuntimeError(
+            f"OpenRouter rerank request failed: {last_error}"
+        ) from last_error
 
     @staticmethod
     def _document(item: RetrievedChunk) -> str:
@@ -106,7 +121,11 @@ class OpenRouterReranker:
         for rank, result in enumerate(results, start=1):
             index = result.get("index")
             score = result.get("relevance_score")
-            if not isinstance(index, int) or not 0 <= index < len(candidates) or index in seen:
+            if (
+                not isinstance(index, int)
+                or not 0 <= index < len(candidates)
+                or index in seen
+            ):
                 raise ValueError("OpenRouter returned an invalid rerank document index")
             if not isinstance(score, (int, float)):
                 raise TypeError("OpenRouter returned an invalid relevance score")
