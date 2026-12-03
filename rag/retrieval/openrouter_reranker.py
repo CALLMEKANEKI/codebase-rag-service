@@ -53,7 +53,7 @@ class OpenRouterReranker:
                 response.raise_for_status()
                 body = response.json()
                 if not isinstance(body, dict):
-                    raise ValueError("OpenRouter rerank response must be an object")
+                    raise TypeError("OpenRouter rerank response must be an object")
                 return body
             except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
                 last_error = exc
@@ -100,7 +100,7 @@ class OpenRouterReranker:
         )
         results = body.get("results")
         if not isinstance(results, list):
-            raise ValueError("OpenRouter rerank response is missing results")
+            raise TypeError("OpenRouter rerank response is missing results")
         ranked: list[RetrievedChunk] = []
         seen: set[int] = set()
         for rank, result in enumerate(results, start=1):
@@ -109,7 +109,7 @@ class OpenRouterReranker:
             if not isinstance(index, int) or not 0 <= index < len(candidates) or index in seen:
                 raise ValueError("OpenRouter returned an invalid rerank document index")
             if not isinstance(score, (int, float)):
-                raise ValueError("OpenRouter returned an invalid relevance score")
+                raise TypeError("OpenRouter returned an invalid relevance score")
             seen.add(index)
             original = candidates[index]
             value = float(score)
