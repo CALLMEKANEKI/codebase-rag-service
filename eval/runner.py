@@ -302,7 +302,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 index_id, chunks, batch_size=args.batch_size
             )
             build_ms = (time.perf_counter() - started) * 1000
-            print(f"[eval] indexed {repo_id}: {len(chunks)} chunks in {build_ms:.0f} ms", file=sys.stderr, flush=True)
+            print(
+                f"[eval] indexed {repo_id}: {len(chunks)} chunks in {build_ms:.0f} ms",
+                file=sys.stderr,
+                flush=True,
+            )
             dense = DenseRetriever(embedder, store)
             bm25 = BM25Retriever(bm25_root)
             hybrid = HybridRetriever(dense, bm25, rrf_k=args.rrf_k)
@@ -345,13 +349,21 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             reranker_load_started = time.perf_counter()
             reranker._get_scorer()
             reranker_load_ms = (time.perf_counter() - reranker_load_started) * 1000
-        print("[eval] starting question-level retrieval and reranking...", file=sys.stderr, flush=True)
+        print(
+            "[eval] starting question-level retrieval and reranking...",
+            file=sys.stderr,
+            flush=True,
+        )
 
         raw_rows: list[dict[str, Any]] = []
         context_rows: list[dict[str, Any]] = []
         with raw_path.open("w", encoding="utf-8", newline="\n") as raw_file:
             for question_number, record in enumerate(records, start=1):
-                print(f"[eval] question {question_number}/{len(records)}: {record.get('id')}", file=sys.stderr, flush=True)
+                print(
+                    f"[eval] question {question_number}/{len(records)}: {record.get('id')}",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 repo_id = record["repo"]
                 components = retrievers[repo_id]
                 index_id = components["index_id"]
@@ -359,7 +371,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 relevant = record["relevant"]
                 answerable = record["answerable"]
                 for variant in VARIANTS:
-                    print(f"[eval] {record.get('id')} variant={variant}", file=sys.stderr, flush=True)
+                    print(
+                        f"[eval] {record.get('id')} variant={variant}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                     retrieval_started = time.perf_counter()
                     reranker_ms = None
                     candidate_count = 0
@@ -556,16 +572,33 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fastapi-root", type=Path, required=True)
     parser.add_argument("--flask-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("eval/results/dev"))
-    parser.add_argument("--embedding-provider", choices=("local", "openrouter"), default="local")
-    parser.add_argument("--model", default=None, help="Embedding model ID; required for OpenRouter unless OPENROUTER_EMBEDDING_MODEL is set")
+    parser.add_argument(
+        "--embedding-provider", choices=("local", "openrouter"), default="local"
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Embedding model ID; required for OpenRouter unless OPENROUTER_EMBEDDING_MODEL is set",
+    )
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    parser.add_argument("--reranker-provider", choices=("local", "openrouter"), default="local")
-    parser.add_argument("--reranker-model", default=None, help="Reranker model ID; required for OpenRouter unless OPENROUTER_RERANKER_MODEL is set")
+    parser.add_argument(
+        "--reranker-provider", choices=("local", "openrouter"), default="local"
+    )
+    parser.add_argument(
+        "--reranker-model",
+        default=None,
+        help="Reranker model ID; required for OpenRouter unless OPENROUTER_RERANKER_MODEL is set",
+    )
     parser.add_argument("--openrouter-base-url", default="https://openrouter.ai/api/v1")
     parser.add_argument("--openrouter-timeout", type=float, default=60.0)
     parser.add_argument("--openrouter-max-retries", type=int, default=3)
     parser.add_argument("--embedding-api-batch-size", type=int, default=32)
-    parser.add_argument("--embedding-dimension", type=int, default=None, help="Optional known embedding dimension; otherwise inferred from a probe request")
+    parser.add_argument(
+        "--embedding-dimension",
+        type=int,
+        default=None,
+        help="Optional known embedding dimension; otherwise inferred from a probe request",
+    )
     parser.add_argument("--reranker-device", default="auto")
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--candidate-multiplier", type=int, default=4)
@@ -582,6 +615,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         try:
             from dotenv import load_dotenv
+
             load_dotenv()
         except ImportError:
             pass
