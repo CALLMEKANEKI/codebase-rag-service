@@ -40,7 +40,7 @@ class OpenRouterEmbedder:
         self._max_retries = max_retries
         self._batch_size = batch_size
         self._client = client or httpx.Client(
-            base_url=base_url.rstrip("/"),
+            base_url=base_url.rstrip("/") + "/",
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             timeout=timeout,
         )
@@ -66,7 +66,7 @@ class OpenRouterEmbedder:
         last_error: Exception | None = None
         for attempt in range(self._max_retries + 1):
             try:
-                response = self._client.post("/embeddings", json=payload)
+                response = self._client.post("embeddings", json=payload)
                 if response.status_code in (408, 429) or response.status_code >= 500:
                     response.raise_for_status()
                 response.raise_for_status()
