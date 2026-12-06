@@ -48,36 +48,71 @@ class OpenRouterReranker:
     def usage(self) -> dict[str, int]:
         return dict(self._usage)
 
+    
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         last_error: Exception | None = None
+
         for attempt in range(self._max_retries + 1):
             try:
                 response = self._client.post("rerank", json=payload)
-                if response.status_code in (408, 429) or response.status_code >= 500:
+
+                # Retry các lỗi tạm thời: timeout, rate limit, server error.
+                if (
+                    response.status_code in (408, 429)
+                    or response.status_code >= 500
+                ):
                     response.raise_for_status()
+
+                # Với các lỗi khác (ví dụ 400, 402, 403),
+                # raise_for_status sẽ đi vào exception handler.
                 response.raise_for_status()
+
                 body = response.json()
+
                 if not isinstance(body, dict):
-                    raise TypeError("OpenRouter rerank response must be an object")
+                    raise TypeError(
+                        "OpenRouter rerank response must be an object"
+                    )
+
                 return body
+
             except (
                 httpx.TimeoutException,
                 httpx.TransportError,
                 httpx.HTTPStatusError,
             ) as exc:
                 last_error = exc
+
                 status = (
                     exc.response.status_code
                     if isinstance(exc, httpx.HTTPStatusError)
                     else None
                 )
-                retryable = status is None or status in (408, 429) or status >= 500
+
+                # Lấy response body để xác định nguyên nhân lỗi.
+                if isinstance(exc, httpx.HTTPStatusError):
+                    error_body = exc.response.text[:3000]
+                    error_message = (
+                        f"HTTP {status}: {error_body}"
+                    )
+                else:
+                    error_message = str(exc)
+
+                retryable = (
+                    status is None
+                    or status in (408, 429)
+                    or (status is not None and status >= 500)
+                )
+
                 if not retryable or attempt >= self._max_retries:
                     break
+
                 time.sleep(min(2**attempt, 8))
+
         raise RuntimeError(
-            f"OpenRouter rerank request failed: {last_error}"
+            f"OpenRouter rerank request failed: {error_message}"
         ) from last_error
+
 
     @staticmethod
     def _document(item: RetrievedChunk) -> str:

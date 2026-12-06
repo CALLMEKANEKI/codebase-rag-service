@@ -141,12 +141,21 @@ def _aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return output
 
 
-def _load_dev_dataset(path: Path) -> list[dict[str, Any]]:
+def _load_dataset(path: Path) -> list[dict[str, Any]]:
     dataset = path.resolve(strict=True)
-    dev_root = (Path(__file__).parent / "datasets" / "dev").resolve()
-    if not dataset.is_relative_to(dev_root):
+    if not dataset.is_file():
+        raise ConfigurationError("dataset path must be a file")
+    datasets_root = (Path(__file__).parent / "datasets").resolve()
+    expected_split = None
+    for split in ("dev", "test"):
+        split_root = datasets_root / split
+        if dataset.is_relative_to(split_root):
+            expected_split = split
+            break
+    if expected_split is None:
         raise ConfigurationError(
-            "Eval Runner only accepts dataset files located under eval/datasets/dev/"
+            "Eval Runner only accepts dataset files located under "
+            "eval/datasets/dev/ or eval/datasets/test/"
         )
     records: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
@@ -157,16 +166,16 @@ def _load_dev_dataset(path: Path) -> list[dict[str, Any]]:
             record = json.loads(raw)
             if not isinstance(record, dict):
                 raise ConfigurationError(f"dataset line {line_number} is not an object")
-            if record.get("split") != "dev":
+            if record.get("split") != expected_split:
                 raise ConfigurationError(
-                    f"dataset line {line_number} is not marked split=dev"
+                    f"dataset line {line_number} is not marked split={expected_split}"
                 )
             if record.get("id") in seen_ids:
                 raise ConfigurationError(f"duplicate question id: {record.get('id')}")
             seen_ids.add(record.get("id"))
             records.append(record)
     if not records:
-        raise ConfigurationError("development dataset is empty")
+        raise ConfigurationError(f"{expected_split} dataset is empty")
     return records
 
 
@@ -204,7 +213,7 @@ def _build_chunks(repo_id: str, repo_root: Path, profile, index_id: str):
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     dataset_path = args.dataset
-    records = _load_dev_dataset(dataset_path)
+    records = _load_dataset(dataset_path)
     profiles = load_profiles(args.profiles)
     repo_roots = {
         "fastapi/fastapi": args.fastapi_root,
@@ -500,7 +509,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 "git_commit": _git_sha(),
                 "dataset": str(dataset_path.resolve()),
                 "dataset_sha256": _sha256(dataset_path),
-                "split": "dev",
+                "split": records[0]["split"],
                 "question_count": len(records),
                 "answerable_question_count": sum(
                     bool(row["answerable"]) for row in records
@@ -565,7 +574,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Run retrieval experiments on the development split only."
+        description="Run retrieval experiments on development or test datasets."
     )
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--profiles", type=Path, default=DEFAULT_PROFILES)
