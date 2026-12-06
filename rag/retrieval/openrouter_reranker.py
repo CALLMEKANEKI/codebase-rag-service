@@ -56,10 +56,7 @@ class OpenRouterReranker:
                 response = self._client.post("rerank", json=payload)
 
                 # Retry transient errors: timeout, rate limit, server error.
-                if (
-                    response.status_code in (408, 429)
-                    or response.status_code >= 500
-                ):
+                if response.status_code in (408, 429) or response.status_code >= 500:
                     response.raise_for_status()
 
                 # Other errors (e.g. 400, 402, 403) fail without retry.
