@@ -77,10 +77,18 @@ jobs:
             --repo-root "pallets/flask=benchmark-repos/flask" \
             --phase dev \
             --require-complete
-      - name: Validate Test dataset (validation only; no evaluation run)
+      - name: Validate Vietnamese Test dataset (validation only; no evaluation run)
         run: |
           python -m eval.tools.validate_dataset \
-            --dataset "eval/datasets/test/E2_Test_48.jsonl" \
+            --dataset "eval/datasets/test/E2_Test_48_vi.jsonl" \
+            --repo-root "fastapi/fastapi=benchmark-repos/fastapi" \
+            --repo-root "pallets/flask=benchmark-repos/flask" \
+            --phase test \
+            --require-complete
+      - name: Validate English Test dataset (validation only; no evaluation run)
+        run: |
+          python -m eval.tools.validate_dataset \
+            --dataset "eval/datasets/test/E2_Test_48_en.jsonl" \
             --repo-root "fastapi/fastapi=benchmark-repos/fastapi" \
             --repo-root "pallets/flask=benchmark-repos/flask" \
             --phase test \

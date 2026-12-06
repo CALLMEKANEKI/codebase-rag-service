@@ -1,10 +1,19 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from eval.runner import _aggregate, _load_dev_dataset, _percentile
+from eval import runner
+from eval.runner import _aggregate, _load_dataset, _percentile
+from rag.indexing import IndexingService
+
+
+def test_default_dataset_remains_development_dataset():
+    assert runner.build_parser().get_default("dataset") == runner.DEFAULT_DATASET
+    assert runner.DEFAULT_DATASET.parts[-2:] == ("dev", "E2_Dev_24.jsonl")
 
 
 def test_percentile_interpolates_between_observations():
@@ -59,12 +68,199 @@ def test_aggregate_reports_metrics_for_answerable_questions_only():
     assert result["by_category"]["unanswerable"]["hit_at_5"] is None
 
 
-def test_dev_loader_rejects_a_dataset_outside_dev_split(tmp_path):
-    dataset = tmp_path / "E2_Test_48.jsonl"
+def _write_dataset(tmp_path, monkeypatch, split, *, location=None):
+    eval_root = tmp_path / "eval"
+    dataset_root = eval_root / "datasets"
+    dataset_dir = dataset_root / split if location is None else location
+    dataset_dir.mkdir(parents=True)
+    dataset = dataset_dir / "dataset.jsonl"
+    dataset.write_text(json.dumps({"id": "question-1", "split": split}) + "\n")
+    monkeypatch.setattr(runner, "__file__", str(eval_root / "runner.py"))
+    return dataset
+
+
+@pytest.mark.parametrize("split", ["dev", "test"])
+def test_dataset_loader_accepts_dataset_from_matching_split_directory(
+    tmp_path, monkeypatch, split
+):
+    dataset = _write_dataset(tmp_path, monkeypatch, split)
+
+    records = _load_dataset(dataset)
+
+    assert records == [{"id": "question-1", "split": split}]
+
+
+@pytest.mark.parametrize(
+    ("directory_split", "record_split"),
+    [("test", "dev"), ("dev", "test")],
+)
+def test_dataset_loader_rejects_record_with_wrong_split(
+    tmp_path, monkeypatch, directory_split, record_split
+):
+    dataset = _write_dataset(tmp_path, monkeypatch, directory_split)
     dataset.write_text(
-        json.dumps({"id": "fl-sym-001", "split": "test"}) + "\n",
+        json.dumps({"id": "question-1", "split": record_split}) + "\n",
         encoding="utf-8",
     )
 
+    with pytest.raises(ValueError, match=f"split={directory_split}"):
+        _load_dataset(dataset)
+
+
+def test_dataset_loader_rejects_a_dataset_outside_dev_and_test(tmp_path, monkeypatch):
+    dataset = _write_dataset(
+        tmp_path,
+        monkeypatch,
+        "other",
+        location=tmp_path / "eval" / "datasets" / "other",
+    )
+
     with pytest.raises(ValueError, match="only accepts dataset files"):
-        _load_dev_dataset(dataset)
+        _load_dataset(dataset)
+
+
+@pytest.mark.parametrize("split", ["dev", "test"])
+def test_run_summary_records_dataset_split(tmp_path, monkeypatch, split):
+    dataset = _write_dataset(tmp_path, monkeypatch, split)
+    record = {
+        "id": "question-1",
+        "split": split,
+        "repo": "pallets/flask",
+        "category": "symbol_lookup",
+        "answerable": True,
+        "question": "Find a Flask symbol.",
+        "relevant": [],
+    }
+    dataset.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    profile = SimpleNamespace(commit_sha="a" * 40, id_prefix="fl")
+
+    class FakeEmbedder:
+        model_name = "fake-embedding"
+        device = "cpu"
+
+        def close(self):
+            pass
+
+    class FakeCache:
+        def close(self):
+            pass
+
+    class FakeStore:
+        def close(self):
+            pass
+
+    class FakeReranker:
+        model_name = "fake-reranker"
+        usage = None
+
+        def _get_scorer(self):
+            pass
+
+        def rerank(self, query, candidates, top_k):
+            return []
+
+        def close(self):
+            pass
+
+    class FakeDenseRetriever:
+        def __init__(self, embedder, store):
+            pass
+
+        def retrieve(self, index_id, query, top_k):
+            return []
+
+    class FakeBM25Retriever:
+        def __init__(self, index_root):
+            pass
+
+        def retrieve(self, index_id, query, top_k):
+            return []
+
+    class FakeHybridRetriever:
+        def __init__(self, dense, bm25, *, rrf_k):
+            pass
+
+        def retrieve(self, index_id, query, top_k):
+            return []
+
+    class FakeCachedEmbedder:
+        model_name = "fake-embedding"
+
+        def __init__(self, base, cache):
+            pass
+
+    monkeypatch.setattr(
+        runner, "load_profiles", lambda path: {"pallets/flask": profile}
+    )
+    monkeypatch.setattr(runner, "verify_checkout", lambda *args: None)
+    monkeypatch.setattr(
+        runner,
+        "_build_chunks",
+        lambda repo_id, repo_root, selected_profile, index_id: (
+            [{"chunk_id": "c1"}],
+            1,
+        ),
+    )
+    monkeypatch.setattr(
+        runner, "SentenceTransformerEmbedder", lambda *args: FakeEmbedder()
+    )
+    monkeypatch.setattr(
+        runner, "SQLiteEmbeddingCache", lambda *args, **kwargs: FakeCache()
+    )
+    monkeypatch.setattr(runner, "CachedEmbedder", FakeCachedEmbedder)
+    monkeypatch.setattr(runner, "QdrantVectorStore", lambda **kwargs: FakeStore())
+    monkeypatch.setattr(
+        runner, "CrossEncoderReranker", lambda *args, **kwargs: FakeReranker()
+    )
+    monkeypatch.setattr(runner, "DenseRetriever", FakeDenseRetriever)
+    monkeypatch.setattr(runner, "BM25Retriever", FakeBM25Retriever)
+    monkeypatch.setattr(runner, "HybridRetriever", FakeHybridRetriever)
+    monkeypatch.setattr(
+        runner.BM25Index,
+        "build",
+        classmethod(
+            lambda cls, path, chunks: (
+                Path(path).parent.mkdir(parents=True, exist_ok=True),
+                Path(path).touch(),
+            )
+        ),
+    )
+    monkeypatch.setattr(IndexingService, "index_chunks", lambda *args, **kwargs: None)
+    monkeypatch.setattr(runner, "_ranked_payload", lambda ranked: [])
+    monkeypatch.setattr(
+        runner,
+        "build_context",
+        lambda *args, **kwargs: SimpleNamespace(
+            text="", sources=[], truncated_sources=0
+        ),
+    )
+
+    args = SimpleNamespace(
+        dataset=dataset,
+        profiles=tmp_path / "profiles.yaml",
+        fastapi_root=None,
+        flask_root=tmp_path / "flask",
+        output=tmp_path / "results",
+        model=None,
+        embedding_provider="local",
+        device="cpu",
+        reranker_provider="local",
+        reranker_model=None,
+        reranker_device="cpu",
+        openrouter_base_url="",
+        openrouter_timeout=1.0,
+        openrouter_max_retries=0,
+        embedding_api_batch_size=1,
+        embedding_dimension=None,
+        top_k=1,
+        candidate_multiplier=1,
+        max_candidates=1,
+        rrf_k=1,
+        batch_size=1,
+        header_enabled=False,
+        context_max_chars=100,
+    )
+
+    summary = runner.run(args)
+
+    assert summary["metadata"]["split"] == split

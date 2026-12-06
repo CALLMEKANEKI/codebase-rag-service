@@ -32,14 +32,57 @@ class HybridRetriever:
         dense_results = self.dense.retrieve(index_id, query, top_k=top_k)
         lexical_results = self.bm25.retrieve(index_id, query, top_k=top_k)
         fused: dict[str, dict] = {}
+
         for result in dense_results:
             key = str(result.chunk.get("chunk_id") or id(result.chunk))
-            item = fused.setdefault(key, {"chunk": result.chunk, "score": 0.0})
+            item = fused.setdefault(
+                key,
+                {
+                    "chunk": result.chunk,
+                    "score": 0.0,
+                    "dense_relevance": 0.0,
+                    "lexical_relevance": 0.0,
+                },
+            )
             item["score"] += 1.0 / (self.rrf_k + result.rank)
+            dense_relevance = (
+                result.relevance_score
+                if result.relevance_score is not None
+                else result.score
+            )
+            item["dense_relevance"] = max(
+                item["dense_relevance"],
+                max(0.0, min(1.0, float(dense_relevance))),
+            )
+
         for result in lexical_results:
             key = str(result.chunk.get("chunk_id") or id(result.chunk))
-            item = fused.setdefault(key, {"chunk": result.chunk, "score": 0.0})
+            item = fused.setdefault(
+                key,
+                {
+                    "chunk": result.chunk,
+                    "score": 0.0,
+                    "dense_relevance": 0.0,
+                    "lexical_relevance": 0.0,
+                },
+            )
             item["score"] += 1.0 / (self.rrf_k + result.rank)
+            lexical_relevance = (
+                result.relevance_score
+                if result.relevance_score is not None
+                else result.score / (result.score + 1.0)
+            )
+            item["lexical_relevance"] = max(
+                item["lexical_relevance"],
+                max(0.0, min(1.0, float(lexical_relevance))),
+            )
+        for item in fused.values():
+            # Dense semantic similarity carries more weight; BM25 provides a
+            # lexical boost without making a single shared token sufficient.
+            item["relevance_score"] = (
+                0.7 * item["dense_relevance"] + 0.3 * item["lexical_relevance"]
+            )
+
         ordered = sorted(
             fused.values(),
             key=lambda item: (
@@ -48,6 +91,11 @@ class HybridRetriever:
             ),
         )
         return [
-            RetrievedChunk(chunk=item["chunk"], score=item["score"], rank=rank)
+            RetrievedChunk(
+                chunk=item["chunk"],
+                score=item["score"],
+                rank=rank,
+                relevance_score=item["relevance_score"],
+            )
             for rank, item in enumerate(ordered[:top_k], start=1)
         ]
