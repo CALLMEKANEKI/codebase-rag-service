@@ -19,7 +19,7 @@ from rag.retrieval.reranker import CrossEncoderReranker, RerankingRetriever
 
 logger = logging.getLogger(__name__)
 
-_EVIDENCE_SUFFICIENCY_MIN_CHUNKS = 2
+_MIN_RELEVANCE_SCORE = 0.45
 _PER_INDEX_TIMEOUT_SECONDS = 15.0
 _MAX_SCOPE = 5
 _RETRIEVAL_EXECUTOR = ThreadPoolExecutor(
@@ -44,8 +44,18 @@ def _release_orchestration_capacity(_future: Any) -> None:
     _ORCHESTRATION_CAPACITY.release()
 
 
-def _non_empty_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
-    return [item for item in results if str(item.chunk.get("text") or "").strip()]
+def _relevant_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
+    """Keep non-empty candidates whose normalized relevance clears the gate."""
+    relevant = []
+    for item in results:
+        if not str(item.chunk.get("text") or "").strip():
+            continue
+        score = item.relevance_score
+        if score is None:
+            score = item.score
+        if float(score) >= _MIN_RELEVANCE_SCORE:
+            relevant.append(item)
+    return relevant
 
 
 def _retrieve_for_index(
@@ -293,7 +303,7 @@ def run_multi_query(
                     _retrieve_for_index,
                     index_id=index_id,
                     question=question,
-                    top_k=min(20, max(top_k, 5)),
+                    top_k=min(20, max(top_k, 1)),
                     mode=mode,
                     rerank=rerank,
                     query_service=query_service,
@@ -304,9 +314,7 @@ def run_multi_query(
                 raise
             retrieval.add_done_callback(_release_retrieval_capacity)
             try:
-                candidates = _non_empty_results(
-                    retrieval.result(timeout=source_timeout)
-                )
+                candidates = _relevant_results(retrieval.result(timeout=source_timeout))
             except FutureTimeoutError:
                 retrieval.cancel()
                 outcome.update(outcome="failed", reason="timeout")
@@ -443,12 +451,11 @@ def run_multi_query(
         item["outcome"] in {"searched_with_evidence", "searched_no_evidence"}
         for item in focused_outcomes
     )
-    # Initial measurable policy: two non-empty chunks across the selected Focus
-    # are sufficient to avoid expanding retrieval; fewer trigger in-Scope fallback.
-    focused_evidence_count = sum(item["evidence_count"] for item in focused_outcomes)
-    focus_sufficient = (
-        not focus_repository_ids
-        or focused_evidence_count >= _EVIDENCE_SUFFICIENCY_MIN_CHUNKS
+    # A Focus is sufficient only when at least one retrieved chunk clears the
+    # relevance gate. Raw candidate count is not evidence: dense retrieval can
+    # return top-k chunks even when none answers the question.
+    focus_sufficient = not focus_repository_ids or any(
+        item["outcome"] == "searched_with_evidence" for item in focused_outcomes
     )
 
     fallback_triggered = bool(

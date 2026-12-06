@@ -12,6 +12,7 @@ class RetrievedChunk:
     chunk: dict[str, Any]
     score: float
     rank: int
+    relevance_score: float | None = None
 
 
 class DenseRetriever:
@@ -36,6 +37,7 @@ class DenseRetriever:
                 chunk=hit["payload"],
                 score=float(hit["score"]),
                 rank=rank,
+                relevance_score=max(0.0, min(1.0, float(hit["score"]))),
             )
             for rank, hit in enumerate(hits, start=1)
         ]

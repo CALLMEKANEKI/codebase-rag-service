@@ -118,7 +118,12 @@ def test_multi_query_falls_back_inside_scope_and_keeps_citation_provenance(tmp_p
     root, service, model, registry = setup(
         tmp_path,
         {
-            "idx_a": [make_result(make_chunk("a1", "only one focused chunk"))],
+            "idx_a": [
+                make_result(
+                    make_chunk("a1", "unrelated focused chunk"),
+                    score=0.2,
+                )
+            ],
             "idx_b": [
                 make_result(make_chunk("b1", "fallback one")),
                 make_result(make_chunk("b2", "fallback two")),
@@ -454,3 +459,95 @@ def test_timed_out_focus_preflight_does_not_block_in_scope_fallback(
     assert result["repository_outcomes"][1]["outcome"] == "searched_with_evidence"
     assert result["focus"]["fallback_triggered"] is True
     assert model.calls == 1
+
+
+def test_irrelevant_retrieved_chunks_are_reported_as_no_evidence(tmp_path):
+    rows = {
+        "idx_a": {"status": "ready", "commit_sha": "a" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_a": [
+                make_result(make_chunk("a1", "unrelated inventory UI"), score=0.21),
+                make_result(
+                    make_chunk("a2", "unrelated customer dashboard"), score=0.18
+                ),
+            ]
+        },
+        rows,
+    )
+
+    result = run_multi_query(
+        question="Where is VAT tax calculated?",
+        scope=[{"repository_id": "repo-a", "index_id": "idx_a", "display_name": "A"}],
+        focus_repository_ids=[],
+        top_k=8,
+        mode="dense",
+        rerank=False,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+    )
+
+    source = result["repository_outcomes"][0]
+    assert source["outcome"] == "searched_no_evidence"
+    assert source["evidence_count"] == 0
+    assert result["answer_status"] == "no_evidence"
+    assert result["citations"] == []
+
+
+def test_focus_falls_back_when_only_low_relevance_chunks_are_retrieved(tmp_path):
+    rows = {
+        "idx_a": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_b": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_a": [
+                make_result(
+                    make_chunk(f"a{i}", "unrelated API endpoint documentation"),
+                    score=0.2,
+                )
+                for i in range(1, 5)
+            ],
+            "idx_b": [
+                make_result(
+                    make_chunk(
+                        "b1",
+                        "client parses total_after_discount from API response",
+                    ),
+                    score=0.91,
+                )
+            ],
+        },
+        rows,
+    )
+
+    result = run_multi_query(
+        question=(
+            "How does the Python client read total_after_discount "
+            "from the API response?"
+        ),
+        scope=[
+            {"repository_id": "repo-a", "index_id": "idx_a", "display_name": "A"},
+            {"repository_id": "repo-b", "index_id": "idx_b", "display_name": "B"},
+        ],
+        focus_repository_ids=["repo-a"],
+        top_k=8,
+        mode="dense",
+        rerank=False,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+    )
+
+    outcomes = {item["repository_id"]: item for item in result["repository_outcomes"]}
+    assert result["focus"]["fallback_triggered"] is True
+    assert outcomes["repo-a"]["outcome"] == "searched_no_evidence"
+    assert outcomes["repo-a"]["evidence_count"] == 0
+    assert outcomes["repo-b"]["outcome"] == "searched_with_evidence"
+    assert outcomes["repo-b"]["evidence_count"] == 1
+    assert result["answer_status"] == "answered"
+    assert any(item["repository_id"] == "repo-b" for item in result["citations"])

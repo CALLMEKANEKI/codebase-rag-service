@@ -234,3 +234,14 @@ Fixture commit SHAs from this run: API `0bb5edb75a93f5addb40f36040126ae1e405c790
 
 This is a RAG service integration smoke, not live dense-vector retrieval, real LLM provider validation or browser-driven Web↔RAG E2E. No Test-set evaluation was run. The Dev retrieval-evaluation workflow's push-triggered result is not currently accessible through the available workflow lookup, so no benchmark metrics are claimed.
 
+
+
+## D40 follow-up findings — 2026-11-29 (after PR #11 E2E rerun)
+
+- **LLM caveat:** the rerun used a stub LLM after the OpenRouter free quota was exhausted. Retrieval, relevance scores, Focus fallback, outcomes and evidence counts came from real RAG; answer text and citation selection came from the stub. Real-LLM E2E must be rerun after quota reset.
+- **Relevance:** 0.45 is not a safe global hard gate. On fixture A/B, a preliminary 0.30 floor retained 93% of labelled relevant chunks and filtered VAT (max 0.277); on Smart-Journaling-System (218 chunks), it retained only 57%. At 0.45 it retained 43% and still admitted irrelevant chunks. No single threshold separates all relevant/irrelevant chunks.
+- **Policy direction:** separate retrieved candidate count, relevance-filtered evidence count, and evidence sufficiency. A non-zero evidence count must not automatically mark Focus sufficient. Consider a low relevance floor only for obvious noise, then a relative/reranker or evidence-assessment step for Focus sufficiency. 0.30 is an experiment, not an approved final constant. Preserve one final fused generation.
+- **Vietnamese vs English:** Smart-Journaling diagnostic was 3/6 vs 5/6 (stub-based answer/citation proxy). The observed weakness was retrieval coverage for some questions, not just threshold rejection. Run paired Vietnamese/English Dev datasets on identical pinned corpora/model/mode/top_k and report Hit@5 by language/category before attributing cause.
+- **No supported source files:** indexing currently supports Python only. A repo with zero supported files/chunks must fail explicitly with index status failed, error.code=INVALID_REPO, and message 'Repository contains no supported source files (.py)', rather than falling through to embedding and INTERNAL_ERROR. Since indexing is asynchronous, this belongs in the index status result after the initial 202 response.
+- **503:** the OpenAPI example now includes repository_id, index_id, nullable commit_sha, outcome, reason, evidence_count, and latency_ms per repository outcome. Web must continue hiding index_id from browser DTOs.
+- **Cold start:** first query after RAG restart was observed to take about 8 seconds longer. Model/embedding warm-up is plausible but unverified; record as an observation, not a fixed guarantee.
