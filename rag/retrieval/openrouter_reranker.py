@@ -48,7 +48,6 @@ class OpenRouterReranker:
     def usage(self) -> dict[str, int]:
         return dict(self._usage)
 
-    
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         last_error: Exception | None = None
 
@@ -56,23 +55,20 @@ class OpenRouterReranker:
             try:
                 response = self._client.post("rerank", json=payload)
 
-                # Retry các lỗi tạm thời: timeout, rate limit, server error.
+                # Retry transient errors: timeout, rate limit, server error.
                 if (
                     response.status_code in (408, 429)
                     or response.status_code >= 500
                 ):
                     response.raise_for_status()
 
-                # Với các lỗi khác (ví dụ 400, 402, 403),
-                # raise_for_status sẽ đi vào exception handler.
+                # Other errors (e.g. 400, 402, 403) fail without retry.
                 response.raise_for_status()
 
                 body = response.json()
 
                 if not isinstance(body, dict):
-                    raise TypeError(
-                        "OpenRouter rerank response must be an object"
-                    )
+                    raise TypeError("OpenRouter rerank response must be an object")
 
                 return body
 
@@ -89,12 +85,9 @@ class OpenRouterReranker:
                     else None
                 )
 
-                # Lấy response body để xác định nguyên nhân lỗi.
                 if isinstance(exc, httpx.HTTPStatusError):
                     error_body = exc.response.text[:3000]
-                    error_message = (
-                        f"HTTP {status}: {error_body}"
-                    )
+                    error_message = f"HTTP {status}: {error_body}"
                 else:
                     error_message = str(exc)
 
@@ -112,7 +105,6 @@ class OpenRouterReranker:
         raise RuntimeError(
             f"OpenRouter rerank request failed: {error_message}"
         ) from last_error
-
 
     @staticmethod
     def _document(item: RetrievedChunk) -> str:
