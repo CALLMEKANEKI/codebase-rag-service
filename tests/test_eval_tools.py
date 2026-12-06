@@ -6,6 +6,7 @@ from pathlib import Path, PureWindowsPath
 import pytest
 import yaml
 
+import rag.parsing.python_ast as core_source_parsing
 from eval.tools.build_symbol_index import main as build_index_main
 from eval.tools.corpus import (
     ConfigurationError,
@@ -344,6 +345,12 @@ def test_decode_source_handles_bom_and_declared_encoding():
     assert decode_source(b"\xef\xbb\xbfvalue = 1\n") == "value = 1\n"
     encoded = "# coding: latin-1\nname = 'caf\xe9'\n".encode("latin-1")
     assert "café" in decode_source(encoded)
+
+
+def test_eval_symbol_helpers_reexport_core_source_parsing():
+    assert count_lines is core_source_parsing.count_lines
+    assert decode_source is core_source_parsing.decode_source
+    assert symbols_for_source is core_source_parsing.symbols_for_source
 
 
 def test_symbols_record_nested_definitions_control_flow_and_docstrings():

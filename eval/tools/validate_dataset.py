@@ -15,7 +15,8 @@ from eval.tools.corpus import (
     load_profiles,
     verify_checkout,
 )
-from eval.tools.symbols import build_symbols, count_lines, decode_source
+from eval.tools.symbols import build_symbols
+from rag.parsing.python_ast import count_lines, decode_source
 
 CATEGORY_CODES = {
     "sym": "symbol_lookup",
