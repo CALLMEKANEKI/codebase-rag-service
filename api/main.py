@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from rag.config import Settings, get_settings
 from rag.embeddings.cache import CachedEmbedder, SQLiteEmbeddingCache
-from rag.embeddings.sentence_transformer import SentenceTransformerEmbedder
+from rag.embeddings.factory import build_embedder
 from rag.generation.base import LLMError
 from rag.generation.factory import build_language_model
 from rag.generation.multi_query import AllIndexesUnavailable, run_multi_query
@@ -155,10 +155,7 @@ def _get_embedding_runtime(app: FastAPI):
         runtime = app.state.embedding_runtime
         if runtime is None:
             settings: Settings = app.state.settings
-            base_embedder = SentenceTransformerEmbedder(
-                model_name=settings.embedding_model,
-                device=settings.embedding_device,
-            )
+            base_embedder = build_embedder(settings)
             cache = SQLiteEmbeddingCache(
                 settings.embedding_cache_path,
                 chunker_version=CHUNKER_VERSION,
