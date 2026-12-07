@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     openrouter_app_name: str = Field(
         default="Codebase RAG Service", alias="OPENROUTER_APP_NAME"
     )
+    embedding_provider: str = Field(default="local", alias="EMBEDDING_PROVIDER")
+    openrouter_embedding_model: str = Field(
+        default="qwen/qwen3-embedding-8b", alias="OPENROUTER_EMBEDDING_MODEL"
+    )
+    openrouter_embedding_dimension: int = Field(
+        default=4096, alias="OPENROUTER_EMBEDDING_DIMENSION"
+    )
     embedding_model: str = Field(
         default="sentence-transformers/all-MiniLM-L6-v2",
         alias="EMBEDDING_MODEL",
