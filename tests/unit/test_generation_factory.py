@@ -28,4 +28,4 @@ def test_factory_rejects_unknown_provider():
 
 def test_factory_requires_provider_key():
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY is required"):
-        build_language_model(Settings(llm_provider="openrouter"))
+        build_language_model(Settings(_env_file=None, llm_provider="openrouter"))

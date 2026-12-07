@@ -43,4 +43,4 @@ Use a distinct output directory for each embedding model/provider configuration.
 - The first remote rerank call is included in the first question's measured rerank latency; unlike a local model, there is no unmeasured local model-load warm-up.
 - The runner emits progress to stderr and creates `retrieval_raw.jsonl` before expensive indexing/warm-up stages. Each completed question is flushed to the raw file.
 
-The API adapters implement the same contracts as the local providers. The production RAG API and its default local embedding configuration are unchanged by this Eval Runner integration.
+The API adapters implement the same contracts as the local providers. The RAG API also supports opt-in OpenRouter reranking with `RERANKER_PROVIDER=openrouter`; see the API configuration in the repository README. The default reranker remains local.

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from api.main import create_app
 from rag.config import Settings
+from rag.generation import multi_query
 from rag.generation.multi_query import AllIndexesUnavailable, run_multi_query
 
 
@@ -51,10 +52,15 @@ def make_chunk(chunk_id, text):
     }
 
 
-def make_result(chunk, score=0.9, rank=1):
+def make_result(chunk, score=0.9, rank=1, relevance_score=None):
     from rag.retrieval.dense import RetrievedChunk
 
-    return RetrievedChunk(chunk=chunk, score=score, rank=rank)
+    return RetrievedChunk(
+        chunk=chunk,
+        score=score,
+        rank=rank,
+        relevance_score=relevance_score,
+    )
 
 
 def setup(tmp_path, chunks, rows):
@@ -551,3 +557,114 @@ def test_focus_falls_back_when_only_low_relevance_chunks_are_retrieved(tmp_path)
     assert outcomes["repo-b"]["evidence_count"] == 1
     assert result["answer_status"] == "answered"
     assert any(item["repository_id"] == "repo-b" for item in result["citations"])
+
+
+def test_openrouter_rerank_does_not_use_the_legacy_hybrid_relevance_gate():
+    from rag.retrieval.dense import RetrievedChunk
+
+    kept = RetrievedChunk(
+        make_chunk("reranked-in", "weak hybrid but reranked result"),
+        score=0.95,
+        rank=1,
+        hybrid_score=0.2,
+        rerank_score=0.95,
+    )
+    rejected = RetrievedChunk(
+        make_chunk("hybrid-only-out", "weak hybrid result"),
+        score=0.2,
+        rank=2,
+        relevance_score=0.2,
+        hybrid_score=0.2,
+    )
+    unscaled = RetrievedChunk(
+        make_chunk("unscaled-rerank", "candidate without hybrid relevance"),
+        score=0.12,
+        rank=3,
+        rerank_score=0.12,
+    )
+
+    assert multi_query._relevant_results([kept, rejected, unscaled]) == [
+        kept,
+        unscaled,
+    ]
+
+
+def test_multi_repository_query_uses_injected_reranker_for_each_repository(
+    tmp_path, monkeypatch
+):
+    class FakeHybridRetriever:
+        def __init__(self, dense, bm25):
+            self.dense = dense
+
+        def retrieve(self, index_id, question, top_k):
+            return self.dense.retrieve(index_id, question, top_k)
+
+    class FakeReranker:
+        provider = "openrouter"
+        model_name = "mongodb/rerank-2.5-lite"
+
+        def __init__(self):
+            self.calls = []
+
+        def rerank(self, query, candidates, *, top_k):
+            self.calls.append([item.chunk["chunk_id"] for item in candidates])
+            return [
+                type(item)(
+                    chunk=item.chunk,
+                    score=0.9,
+                    rank=rank,
+                    relevance_score=None,
+                    hybrid_score=item.score,
+                    rerank_score=0.9,
+                )
+                for rank, item in enumerate(candidates[:top_k], start=1)
+            ]
+
+    rows = {
+        "idx_a": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_b": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, model, registry = setup(
+        tmp_path,
+        {
+            "idx_a": [
+                make_result(
+                    make_chunk("a1", "first source"), score=0.03, relevance_score=0.8
+                )
+            ],
+            "idx_b": [
+                make_result(
+                    make_chunk("b1", "second source"), score=0.02, relevance_score=0.7
+                )
+            ],
+        },
+        rows,
+    )
+    for index_id in rows:
+        (root / index_id / "bm25.sqlite3").touch()
+    monkeypatch.setattr(multi_query, "BM25Retriever", lambda _root: object())
+    monkeypatch.setattr(multi_query, "HybridRetriever", FakeHybridRetriever)
+    reranker = FakeReranker()
+
+    result = run_multi_query(
+        question="Explain both sources",
+        scope=[
+            {"repository_id": "repo-a", "index_id": "idx_a", "display_name": "A"},
+            {"repository_id": "repo-b", "index_id": "idx_b", "display_name": "B"},
+        ],
+        focus_repository_ids=[],
+        top_k=4,
+        mode="hybrid",
+        rerank=True,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+        reranker=reranker,
+    )
+
+    assert sorted(reranker.calls) == [["a1"], ["b1"]]
+    assert [item["outcome"] for item in result["repository_outcomes"]] == [
+        "searched_with_evidence",
+        "searched_with_evidence",
+    ]
+    assert model.calls == 1

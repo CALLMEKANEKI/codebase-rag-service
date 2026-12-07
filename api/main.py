@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import threading
@@ -32,8 +33,11 @@ from rag.parsing.chunking import CHUNKER_VERSION
 from rag.retrieval.bm25 import BM25Retriever
 from rag.retrieval.dense import DenseRetriever
 from rag.retrieval.hybrid import HybridRetriever
-from rag.retrieval.reranker import CrossEncoderReranker, RerankingRetriever
+from rag.retrieval.reranker import Reranker, RerankingRetriever
+from rag.retrieval.reranker_factory import build_reranker
 from rag.vectorstore.qdrant_store import QdrantVectorStore
+
+logger = logging.getLogger(__name__)
 
 
 class APIError(Exception):
@@ -188,6 +192,25 @@ def _get_query_service(app: FastAPI):
         return app.state.query_service
 
 
+def _get_reranker(app: FastAPI) -> Reranker:
+    if app.state.reranker is not None:
+        return app.state.reranker
+    with app.state.runtime_lock:
+        if app.state.reranker is not None:
+            return app.state.reranker
+        try:
+            reranker = build_reranker(app.state.settings)
+        except (RuntimeError, ValueError) as exc:
+            raise APIError(
+                503,
+                "RERANKER_UNAVAILABLE",
+                "The configured reranker is unavailable",
+            ) from exc
+        app.state.reranker = reranker
+        app.state.resources.append(("reranker", reranker))
+        return reranker
+
+
 def _run_index_job(
     app: FastAPI,
     index_id: str,
@@ -332,6 +355,10 @@ async def lifespan(app: FastAPI):
             cache.close()
         elif kind == "model":
             resource.close()
+        elif kind == "reranker":
+            close = getattr(resource, "close", None)
+            if close is not None:
+                close()
 
 
 def create_app(
@@ -342,6 +369,7 @@ def create_app(
     app = FastAPI(title="Codebase RAG Service", version="0.3.0", lifespan=lifespan)
     app.state.settings = settings or get_settings()
     app.state.query_service = query_service
+    app.state.reranker = None
     app.state.embedding_runtime = None
     app.state.runtime_lock = threading.RLock()
     app.state.resources = []
@@ -554,7 +582,7 @@ def create_app(
             )
             retriever = hybrid
             if payload.options.rerank:
-                retriever = RerankingRetriever(hybrid, CrossEncoderReranker())
+                retriever = RerankingRetriever(hybrid, _get_reranker(request.app))
             service = QueryService(retriever, service.language_model)
         runtime = request.app.state.embedding_runtime
         store = runtime[1] if runtime is not None else None
@@ -636,6 +664,7 @@ def create_app(
         service = request.app.state.query_service
         if service is None:
             service = _get_query_service(request.app)
+        reranker = _get_reranker(request.app) if payload.options.rerank else None
         runtime = request.app.state.embedding_runtime
         vector_store = runtime[1] if runtime is not None else None
         started = time.perf_counter()
@@ -652,6 +681,7 @@ def create_app(
                 registry=request.app.state.registry,
                 index_storage_path=request.app.state.settings.index_storage_path,
                 vector_store=vector_store,
+                reranker=reranker,
                 timeout_seconds=60.0,
                 debug=payload.debug,
             )

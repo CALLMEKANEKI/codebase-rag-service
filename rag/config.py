@@ -36,6 +36,19 @@ class Settings(BaseSettings):
         alias="EMBEDDING_MODEL",
     )
     embedding_device: str = Field(default="auto", alias="EMBEDDING_DEVICE")
+    reranker_provider: str = Field(default="local", alias="RERANKER_PROVIDER")
+    reranker_model: str = Field(
+        default="cross-encoder/ms-marco-MiniLM-L-6-v2",
+        alias="RERANKER_MODEL",
+    )
+    openrouter_reranker_model: str = Field(
+        default="mongodb/rerank-2.5-lite",
+        alias="OPENROUTER_RERANKER_MODEL",
+    )
+    openrouter_reranker_timeout_seconds: float = Field(
+        default=10.0,
+        alias="OPENROUTER_RERANKER_TIMEOUT_SECONDS",
+    )
     qdrant_path: Path = Field(default=Path("storage/qdrant"), alias="QDRANT_PATH")
     embedding_cache_path: Path = Field(
         default=Path("storage/embedding_cache.sqlite"),
