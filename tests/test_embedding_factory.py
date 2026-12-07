@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from rag.embeddings import factory
 from rag.config import Settings
+from rag.embeddings import factory
 
 
 def test_embedding_provider_defaults_to_local():
