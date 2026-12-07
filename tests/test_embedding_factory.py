@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-import rag.embeddings.factory as factory
+from rag.embeddings import factory
 from rag.config import Settings
 
 
