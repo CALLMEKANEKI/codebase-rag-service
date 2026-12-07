@@ -21,6 +21,4 @@ def build_embedder(settings: Any):
             timeout=settings.llm_timeout_ms / 1000,
             dimension=settings.openrouter_embedding_dimension,
         )
-    raise ValueError(
-        "EMBEDDING_PROVIDER must be either 'local' or 'openrouter'"
-    )
+    raise ValueError("EMBEDDING_PROVIDER must be either 'local' or 'openrouter'")
