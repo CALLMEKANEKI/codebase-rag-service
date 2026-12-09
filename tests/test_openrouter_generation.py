@@ -1,10 +1,15 @@
+import logging
+
 import httpx
+import pytest
 
 from rag.generation import openrouter
+from rag.generation.base import LLMError
 from rag.generation.openrouter import OpenRouterLanguageModel
 
 
 def test_generation_logs_http_error_provider_body_and_exception(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="rag.generation.openrouter")
     original_client = httpx.Client
     attempts = 0
 
@@ -61,8 +66,6 @@ def test_generation_logs_http_error_provider_body_and_exception(monkeypatch, cap
 
 
 def test_generation_logs_transport_exception_type(monkeypatch, caplog):
-    original_client = httpx.Client
-
     class FailingClient:
         def __init__(self, **kwargs):
             self.calls = 0
@@ -82,10 +85,8 @@ def test_generation_logs_transport_exception_type(monkeypatch, caplog):
         models=["primary/model"],
     )
     try:
-        try:
+        with pytest.raises(LLMError, match="All configured OpenRouter models failed"):
             llm.generate(question="question", context="context")
-        except Exception:
-            pass
     finally:
         llm.close()
 

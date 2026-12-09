@@ -173,7 +173,7 @@ class OpenRouterLanguageModel:
                     error_body,
                     exc_info=True,
                 )
-            except Exception as exc:  # noqa: BLE001 - continue to the next fallback model.
+            except Exception as exc:
                 last_error = exc
                 status, provider, error_body = _error_details(exc, response)
                 logger.warning(
