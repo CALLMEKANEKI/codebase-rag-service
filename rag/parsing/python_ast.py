@@ -4,7 +4,16 @@ import ast
 import io
 import re
 import tokenize
-from typing import Any
+from typing import Any, cast
+
+from rag.parsing.models import (
+    ContentKind,
+    ParsedSource,
+    ParsedSymbol,
+    ParserDiagnostic,
+    SymbolKind,
+    validate_content_kind,
+)
 
 
 class SourceError(ValueError):
@@ -27,6 +36,8 @@ def decode_source(data: bytes, path: str = "<memory>") -> str:
 
 
 def module_name(file_path: str) -> str:
+    if file_path.endswith(".pyw"):
+        file_path = file_path[:-1]
     module = file_path[:-3].replace("/", ".")
     module = module.removeprefix("src.").removesuffix(".__init__")
     if not module:
@@ -107,7 +118,61 @@ def symbols_for_source(source: str, repo: str, file_path: str) -> list[dict[str,
     return records
 
 
+class PythonASTParser:
+    language = "python"
+    extensions = frozenset({".py", ".pyw"})
+
+    def parse(
+        self,
+        source: str,
+        *,
+        file_path: str,
+        content_kind: ContentKind = "source",
+    ) -> ParsedSource:
+        content_kind = validate_content_kind(content_kind)
+        try:
+            records = symbols_for_source(source, repo="", file_path=file_path)
+        except SourceError as exc:
+            cause = exc.__cause__
+            syntax_error = cause if isinstance(cause, SyntaxError) else None
+            diagnostic = ParserDiagnostic(
+                code="syntax_error",
+                message=str(exc),
+                start_line=syntax_error.lineno if syntax_error else None,
+                start_column=syntax_error.offset if syntax_error else None,
+                end_line=syntax_error.end_lineno if syntax_error else None,
+                end_column=syntax_error.end_offset if syntax_error else None,
+                raw_kind=type(cause).__name__ if cause else type(exc).__name__,
+            )
+            return ParsedSource(
+                language=self.language,
+                status="failed",
+                content_kind=content_kind,
+                diagnostics=(diagnostic,),
+            )
+
+        symbols = tuple(
+            ParsedSymbol(
+                name=record["name"],
+                qualified_name=record["qualname"],
+                symbol_kind=cast(SymbolKind, record["kind"]),
+                parent_symbol=record["parent"],
+                start_line=record["start_line"],
+                end_line=record["end_line"],
+                raw_kind=record["kind"],
+            )
+            for record in records
+        )
+        return ParsedSource(
+            language=self.language,
+            status="clean",
+            content_kind=content_kind,
+            symbols=symbols,
+        )
+
+
 __all__ = [
+    "PythonASTParser",
     "SourceError",
     "count_lines",
     "decode_source",
