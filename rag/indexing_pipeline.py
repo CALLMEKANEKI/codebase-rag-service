@@ -12,7 +12,7 @@ from rag.ingestion.clone import CloneError, clone_repository
 from rag.ingestion.filters import (
     FilterLimits,
     RepositoryLimitError,
-    enumerate_python_files,
+    enumerate_source_files,
 )
 from rag.ingestion.snapshot import create_snapshot
 from rag.parsing.chunking import chunk_python_bytes
@@ -54,7 +54,7 @@ def run_indexing(
             check_cancelled()
 
             update_status(status="parsing", stage="parsing", commit_sha=commit_sha)
-            report = enumerate_python_files(
+            report = enumerate_source_files(
                 source_root,
                 FilterLimits(
                     max_files=2_000,
@@ -64,7 +64,7 @@ def run_indexing(
             )
             if not report.files:
                 raise UnsupportedRepositoryError(
-                    "Repository contains no supported source files (.py)"
+                    "Repository contains no supported source files"
                 )
             update_status(total_files=len(report.files), files_done=0)
             manifest = create_snapshot(
@@ -75,34 +75,46 @@ def run_indexing(
                 report=report,
             )
             chunks = []
+            chunked_by_language: dict[str, int] = {}
             chunks_path = index_root / "chunks.jsonl"
             with chunks_path.open("w", encoding="utf-8", newline="\n") as stream:
                 for position, relative in enumerate(report.files, start=1):
                     check_cancelled()
-                    path = index_root / "snapshot" / relative
-                    source_bytes = path.read_bytes()
-                    source_text = decode_source(source_bytes, relative)
-                    symbol_docs = {
-                        item["qualname"]: item["doc_first_line"]
-                        for item in symbols_for_source(
-                            source_text, repo="", file_path=relative
-                        )
-                        if item.get("doc_first_line")
-                    }
-                    parsed_chunks = chunk_python_bytes(
-                        source_bytes,
-                        index_id=index_id,
-                        commit_sha=commit_sha,
-                        file_path=relative,
-                        strategy="code",
-                    )
-                    chunks.extend(
-                        {
-                            **parsed_chunk.to_dict(),
-                            "doc_first_line": symbol_docs.get(parsed_chunk.qualname),
+                    metadata = report.file_metadata[relative]
+                    if metadata.language == "python":
+                        path = index_root / "snapshot" / relative
+                        source_bytes = path.read_bytes()
+                        source_text = decode_source(source_bytes, relative)
+                        symbol_docs = {
+                            item["qualname"]: item["doc_first_line"]
+                            for item in symbols_for_source(
+                                source_text, repo="", file_path=relative
+                            )
+                            if item.get("doc_first_line")
                         }
-                        for parsed_chunk in parsed_chunks
-                    )
+                        file_chunks = chunk_python_bytes(
+                            source_bytes,
+                            index_id=index_id,
+                            commit_sha=commit_sha,
+                            file_path=relative,
+                            strategy="code",
+                            content_kind=metadata.content_kind or "source",
+                        )
+                        chunk_records = [
+                            {
+                                **parsed_chunk.to_dict(),
+                                "doc_first_line": symbol_docs.get(
+                                    parsed_chunk.qualname
+                                ),
+                            }
+                            for parsed_chunk in file_chunks
+                        ]
+                        chunks.extend(chunk_records)
+                        if chunk_records:
+                            language = metadata.language or "unknown"
+                            chunked_by_language[language] = (
+                                chunked_by_language.get(language, 0) + 1
+                            )
                     if len(chunks) > MAX_CHUNKS:
                         raise RepositoryLimitError(
                             f"Repository exceeds max_chunks={MAX_CHUNKS}"
@@ -111,17 +123,21 @@ def run_indexing(
                 for chunk in chunks:
                     stream.write(json.dumps(chunk, ensure_ascii=False) + "\n")
 
+            report.chunked_by_language = chunked_by_language
+            manifest["stats"]["chunked_by_language"] = chunked_by_language
             manifest["stats"]["chunks"] = len(chunks)
             (index_root / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
+            if not chunks:
+                raise UnsupportedRepositoryError(
+                    "Repository contains no indexable Python chunks"
+                )
             check_cancelled()
             update_status(status="embedding", stage="embedding")
 
         check_cancelled()
-        if not chunks:
-            raise ValueError("Repository contains no indexable Python chunks")
         IndexingService(embedder, store).index_jsonl(
             index_id, index_root / "chunks.jsonl", batch_size=32
         )
