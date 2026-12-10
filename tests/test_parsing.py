@@ -68,6 +68,61 @@ def test_javascript_parser_normalizes_nested_declarations_and_comments():
     assert symbols["make"].symbol_kind == "function"
 
 
+def test_javascript_parser_extracts_class_expressions_and_nested_members():
+    result = default_parser_registry().parse(
+        "const Box = class { value = 1; method() {} }; "
+        "export const Derived = class Named extends Box { run() {} };",
+        file_path="classes.js",
+    )
+    symbols = _by_qualified_name(result)
+
+    assert result.status == "clean"
+    assert symbols["Box"].symbol_kind == "class"
+    assert symbols["Box.value"].symbol_kind == "property"
+    assert symbols["Box.method"].symbol_kind == "method"
+    assert symbols["Derived"].symbol_kind == "class"
+    assert symbols["Derived.run"].symbol_kind == "method"
+
+
+def test_typescript_parser_extracts_class_expressions_and_generic_members():
+    result = default_parser_registry().parse(
+        "const Store = class<T> { value: T; get(): T { return this.value; } };",
+        file_path="store.ts",
+    )
+    symbols = _by_qualified_name(result)
+
+    assert result.status == "clean"
+    assert symbols["Store"].symbol_kind == "class"
+    assert symbols["Store.value"].symbol_kind == "property"
+    assert symbols["Store.get"].symbol_kind == "method"
+
+
+def test_javascript_and_typescript_parsers_extract_class_expressions():
+    registry = default_parser_registry()
+    javascript = registry.parse(
+        "const Service = class { run() {} }; const Factory = function () {};",
+        file_path="service.js",
+    )
+    typescript = registry.parse(
+        "interface Runnable { run(): void } "
+        "const Service = class implements Runnable { run(): void {} };",
+        file_path="service.ts",
+    )
+
+    js_symbols = _by_qualified_name(javascript)
+    ts_symbols = _by_qualified_name(typescript)
+
+    assert javascript.status == "clean"
+    assert js_symbols["Service"].symbol_kind == "class"
+    assert js_symbols["Service.run"].symbol_kind == "method"
+    assert js_symbols["Factory"].symbol_kind == "function"
+
+    assert typescript.status == "clean"
+    assert ts_symbols["Runnable"].symbol_kind == "interface"
+    assert ts_symbols["Service"].symbol_kind == "class"
+    assert ts_symbols["Service.run"].symbol_kind == "method"
+
+
 def test_typescript_parser_supports_namespaces_interfaces_aliases_enums_and_members():
     result = default_parser_registry().parse(
         "namespace N { interface I {} type T = string; enum E { A } "
@@ -84,6 +139,22 @@ def test_typescript_parser_supports_namespaces_interfaces_aliases_enums_and_memb
     assert symbols["N.C.p"].symbol_kind == "property"
     assert symbols["N.C.m"].symbol_kind == "method"
     assert symbols["N.C.constructor"].symbol_kind == "constructor"
+
+
+def test_typescript_parser_extracts_ambient_function_signatures():
+    result = default_parser_registry().parse(
+        "declare function createStore<T>(value: T): Store<T>;\n"
+        "declare namespace API { function request(path: string): void; }\n"
+        "interface Store<T> { get(): T; }",
+        file_path="index.d.ts",
+    )
+    symbols = _by_qualified_name(result)
+
+    assert result.status == "clean"
+    assert symbols["createStore"].symbol_kind == "function"
+    assert symbols["API"].symbol_kind == "namespace"
+    assert symbols["API.request"].symbol_kind == "function"
+    assert symbols["Store.get"].symbol_kind == "method"
 
 
 def test_tsx_parser_handles_jsx_and_tsx_extension():

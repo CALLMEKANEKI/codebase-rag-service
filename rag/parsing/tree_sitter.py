@@ -164,6 +164,8 @@ class TreeSitterParser:
                 "function_expression",
             }:
                 return "function"
+            if value is not None and value.type in {"class", "class_expression"}:
+                return "class"
         if node.type in grammar.namespace_nodes:
             return "namespace"
         if node.type in grammar.type_alias_nodes:
@@ -388,6 +390,7 @@ class TypeScriptTreeSitterParser(TreeSitterParser):
                     "class_declaration": "class",
                     "function_declaration": "function",
                     "generator_function_declaration": "function",
+                    "function_signature": "function",
                     "interface_declaration": "interface",
                     "enum_declaration": "enum",
                     "method_definition": "method",
@@ -415,6 +418,7 @@ class TSXTreeSitterParser(TreeSitterParser):
                     "class_declaration": "class",
                     "function_declaration": "function",
                     "generator_function_declaration": "function",
+                    "function_signature": "function",
                     "interface_declaration": "interface",
                     "enum_declaration": "enum",
                     "method_definition": "method",
