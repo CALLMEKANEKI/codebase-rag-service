@@ -320,6 +320,27 @@ class TreeSitterParser:
         for child in tree.root_node.named_children:
             if child.type == "package_declaration":
                 continue
+            if (
+                self._grammar.language == "c_sharp"
+                and child.type == "file_scoped_namespace_declaration"
+            ):
+                self._append_declarations(
+                    child,
+                    source_bytes,
+                    symbols,
+                    parent_name=parent_name,
+                    parent_kind=parent_kind,
+                )
+                if not self._has_direct_syntax_error(child):
+                    namespace_name = self._node_name(source_bytes, child)
+                    if namespace_name:
+                        parent_name = (
+                            f"{parent_name}.{namespace_name}"
+                            if parent_name
+                            else namespace_name
+                        )
+                        parent_kind = "namespace"
+                continue
             self._append_declarations(
                 child,
                 source_bytes,
