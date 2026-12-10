@@ -68,6 +68,35 @@ def test_javascript_parser_normalizes_nested_declarations_and_comments():
     assert symbols["make"].symbol_kind == "function"
 
 
+def test_javascript_parser_extracts_class_expressions_and_nested_members():
+    result = default_parser_registry().parse(
+        "const Box = class { value = 1; method() {} }; "
+        "export const Derived = class Named extends Box { run() {} };",
+        file_path="classes.js",
+    )
+    symbols = _by_qualified_name(result)
+
+    assert result.status == "clean"
+    assert symbols["Box"].symbol_kind == "class"
+    assert symbols["Box.value"].symbol_kind == "property"
+    assert symbols["Box.method"].symbol_kind == "method"
+    assert symbols["Derived"].symbol_kind == "class"
+    assert symbols["Derived.run"].symbol_kind == "method"
+
+
+def test_typescript_parser_extracts_class_expressions_and_generic_members():
+    result = default_parser_registry().parse(
+        "const Store = class<T> { value: T; get(): T { return this.value; } };",
+        file_path="store.ts",
+    )
+    symbols = _by_qualified_name(result)
+
+    assert result.status == "clean"
+    assert symbols["Store"].symbol_kind == "class"
+    assert symbols["Store.value"].symbol_kind == "property"
+    assert symbols["Store.get"].symbol_kind == "method"
+
+
 def test_typescript_parser_supports_namespaces_interfaces_aliases_enums_and_members():
     result = default_parser_registry().parse(
         "namespace N { interface I {} type T = string; enum E { A } "
