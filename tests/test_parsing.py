@@ -142,6 +142,22 @@ def test_typescript_parser_supports_namespaces_interfaces_aliases_enums_and_memb
     assert symbols["N.C.constructor"].symbol_kind == "constructor"
 
 
+def test_typescript_parser_extracts_ambient_function_signatures():
+    result = default_parser_registry().parse(
+        "declare function createStore<T>(value: T): Store<T>;\n"
+        "declare namespace API { function request(path: string): void; }\n"
+        "interface Store<T> { get(): T; }",
+        file_path="index.d.ts",
+    )
+    symbols = _by_qualified_name(result)
+
+    assert result.status == "clean"
+    assert symbols["createStore"].symbol_kind == "function"
+    assert symbols["API"].symbol_kind == "namespace"
+    assert symbols["API.request"].symbol_kind == "function"
+    assert symbols["Store.get"].symbol_kind == "method"
+
+
 def test_tsx_parser_handles_jsx_and_tsx_extension():
     result = default_parser_registry().parse(
         "interface Props { value: string }\n"
