@@ -11,7 +11,7 @@ from rag.embeddings.cache import CachedEmbedder, SQLiteEmbeddingCache
 from rag.embeddings.sentence_transformer import SentenceTransformerEmbedder
 from rag.indexing import IndexingService
 from rag.ingestion.clone import clone_repository, resolve_commit_sha
-from rag.ingestion.filters import FilterLimits, enumerate_python_files
+from rag.ingestion.filters import FilterLimits, enumerate_source_files
 from rag.ingestion.snapshot import create_snapshot
 from rag.parsing.chunking import CHUNKER_VERSION, chunk_python_bytes
 from rag.retrieval.bm25 import BM25Index
@@ -35,7 +35,7 @@ def ingest(args: argparse.Namespace) -> int:
             source_root = Path(args.local_path).resolve(strict=True)
             commit_sha = resolve_commit_sha(source_root)
 
-        report = enumerate_python_files(
+        report = enumerate_source_files(
             source_root,
             FilterLimits(
                 max_files=args.max_files,
@@ -53,20 +53,29 @@ def ingest(args: argparse.Namespace) -> int:
 
     snapshot_root = index_root / "snapshot"
     chunks = []
+    chunked_by_language: dict[str, int] = {}
     for relative in report.files:
+        metadata = report.file_metadata[relative]
+        if metadata.language != "python":
+            continue
         file_path = snapshot_root / relative
-        chunks.extend(
-            chunk_python_bytes(
-                file_path.read_bytes(),
-                index_id=index_id,
-                commit_sha=commit_sha,
-                file_path=relative,
-                strategy=args.strategy,
-            )
+        file_chunks = chunk_python_bytes(
+            file_path.read_bytes(),
+            index_id=index_id,
+            commit_sha=commit_sha,
+            file_path=relative,
+            strategy=args.strategy,
+            content_kind=metadata.content_kind or "source",
         )
+        chunks.extend(file_chunks)
+        if file_chunks:
+            language = metadata.language or "unknown"
+            chunked_by_language[language] = chunked_by_language.get(language, 0) + 1
         if len(chunks) > MAX_CHUNKS:
             raise ValueError(f"Repository exceeds max_chunks={MAX_CHUNKS}")
 
+    report.chunked_by_language = chunked_by_language
+    manifest["stats"]["chunked_by_language"] = chunked_by_language
     chunks_path = index_root / "chunks.jsonl"
     temporary_chunks = chunks_path.with_suffix(".jsonl.tmp")
     with temporary_chunks.open("w", encoding="utf-8", newline="\n") as stream:
@@ -89,6 +98,13 @@ def ingest(args: argparse.Namespace) -> int:
                 "chunks": len(chunks),
                 "total_bytes": report.total_bytes,
                 "skipped": report.skipped,
+                "processed_by_language": report.processed_by_language,
+                "skipped_by_language": report.skipped_by_language,
+                "processed_by_kind": report.processed_by_kind,
+                "skipped_by_kind": report.skipped_by_kind,
+                "selected_by_language": report.selected_by_language,
+                "snapshotted_by_language": report.snapshotted_by_language,
+                "chunked_by_language": chunked_by_language,
                 "snapshot": str(snapshot_root),
                 "chunks_path": str(chunks_path),
             },
