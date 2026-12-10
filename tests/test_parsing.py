@@ -100,8 +100,7 @@ def test_typescript_parser_extracts_class_expressions_and_generic_members():
 def test_javascript_and_typescript_parsers_extract_class_expressions():
     registry = default_parser_registry()
     javascript = registry.parse(
-        "const Service = class { run() {} }; "
-        "const Factory = function () {};",
+        "const Service = class { run() {} }; const Factory = function () {};",
         file_path="service.js",
     )
     typescript = registry.parse(
