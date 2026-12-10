@@ -164,6 +164,8 @@ class TreeSitterParser:
                 "function_expression",
             }:
                 return "function"
+            if value is not None and value.type in {"class", "class_expression"}:
+                return "class"
         if node.type in grammar.namespace_nodes:
             return "namespace"
         if node.type in grammar.type_alias_nodes:
