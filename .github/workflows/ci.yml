@@ -10,7 +10,7 @@ on:
   pull_request:
 
 jobs:
-  ci:
+  ci-matrix:
     strategy:
       fail-fast: false
       matrix:
@@ -260,3 +260,17 @@ jobs:
           )
           PY
 
+  ci:
+    name: ci
+    if: always()
+    needs: ci-matrix
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all platform CI jobs to pass
+        if: needs.ci-matrix.result != 'success'
+        run: |
+          echo "Platform CI matrix did not succeed: ${{ needs.ci-matrix.result }}"
+          exit 1
+      - name: Report required CI check
+        if: needs.ci-matrix.result == 'success'
+        run: echo "Ubuntu and Windows CI jobs passed"
