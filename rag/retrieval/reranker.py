@@ -1,17 +1,40 @@
 from __future__ import annotations
 
+import logging
 import math
+import threading
+import time
+from dataclasses import replace
 from typing import Any, Protocol
 
+import httpx
+
 from rag.retrieval.dense import RetrievedChunk
+
+logger = logging.getLogger(__name__)
 
 
 class PairScorer(Protocol):
     def predict(self, pairs: list[tuple[str, str]]) -> Any: ...
 
 
+class Reranker(Protocol):
+    provider: str
+    model_name: str
+
+    def rerank(
+        self,
+        query: str,
+        candidates: list[RetrievedChunk],
+        *,
+        top_k: int,
+    ) -> list[RetrievedChunk]: ...
+
+
 class CrossEncoderReranker:
     """Optional local cross-encoder reranker, loaded only when first requested."""
+
+    provider = "local"
 
     def __init__(
         self,
@@ -23,17 +46,21 @@ class CrossEncoderReranker:
         self.model_name = model_name
         self.device = device
         self._scorer = scorer
+        self._scorer_lock = threading.Lock()
+        self._predict_lock = threading.Lock()
 
     def _get_scorer(self) -> PairScorer:
         if self._scorer is None:
-            try:
-                from sentence_transformers import CrossEncoder
-            except ImportError as exc:
-                raise RuntimeError(
-                    "Install requirements-ml.txt to enable cross-encoder reranking"
-                ) from exc
-            kwargs = {} if self.device == "auto" else {"device": self.device}
-            self._scorer = CrossEncoder(self.model_name, **kwargs)
+            with self._scorer_lock:
+                if self._scorer is None:
+                    try:
+                        from sentence_transformers import CrossEncoder
+                    except ImportError as exc:
+                        raise RuntimeError(
+                            "Install requirements-ml.txt to enable cross-encoder reranking"
+                        ) from exc
+                    kwargs = {} if self.device == "auto" else {"device": self.device}
+                    self._scorer = CrossEncoder(self.model_name, **kwargs)
         return self._scorer
 
     def rerank(
@@ -68,7 +95,8 @@ class CrossEncoderReranker:
             )
             for item in candidates
         ]
-        raw_scores = self._get_scorer().predict(pairs)
+        with self._predict_lock:
+            raw_scores = self._get_scorer().predict(pairs)
         scores = [float(score) for score in raw_scores]
         if len(scores) != len(candidates):
             raise ValueError("Reranker returned an unexpected number of scores")
@@ -82,6 +110,10 @@ class CrossEncoderReranker:
                 score=score,
                 rank=rank,
                 relevance_score=(1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, score))))),
+                hybrid_score=(
+                    item.hybrid_score if item.hybrid_score is not None else item.score
+                ),
+                rerank_score=score,
             )
             for rank, (item, score) in enumerate(ordered[:top_k], start=1)
         ]
@@ -95,7 +127,7 @@ class RerankingRetriever:
     def __init__(
         self,
         retriever,
-        reranker: CrossEncoderReranker,
+        reranker: Reranker,
         *,
         candidate_multiplier: int = 4,
         max_candidates: int = 50,
@@ -110,4 +142,58 @@ class RerankingRetriever:
     def retrieve(self, index_id: str, query: str, top_k: int = 10):
         candidates_k = min(top_k * self.candidate_multiplier, self.max_candidates)
         candidates = self.retriever.retrieve(index_id, query, top_k=candidates_k)
-        return self.reranker.rerank(query, candidates, top_k=top_k)
+        if not candidates:
+            return []
+
+        provider = getattr(self.reranker, "provider", "unknown")
+        model_name = getattr(self.reranker, "model_name", "unknown")
+        hybrid_scores = [
+            item.hybrid_score if item.hybrid_score is not None else item.score
+            for item in candidates
+        ]
+        started = time.perf_counter()
+        try:
+            ranked = self.reranker.rerank(query, candidates, top_k=top_k)
+            if not isinstance(ranked, list) or not ranked:
+                raise ValueError("Reranker returned no candidates")
+            if len(ranked) < min(top_k, len(candidates)) or any(
+                not isinstance(item, RetrievedChunk)
+                or not any(item.chunk is candidate.chunk for candidate in candidates)
+                for item in ranked
+            ):
+                raise ValueError("Reranker returned an incomplete candidate set")
+            if provider == "openrouter":
+                ranked = [replace(item, relevance_score=None) for item in ranked]
+        except Exception as exc:  # noqa: BLE001 - preserve Hybrid results on any failure.
+            latency_ms = (time.perf_counter() - started) * 1000
+            status = (
+                "timeout"
+                if isinstance(exc, (TimeoutError, httpx.TimeoutException))
+                else "fallback"
+            )
+            logger.warning(
+                "Reranking status=%s provider=%s model=%s candidates=%d "
+                "latency_ms=%.1f hybrid_scores=%s rerank_scores=[]",
+                status,
+                provider,
+                model_name,
+                len(candidates),
+                latency_ms,
+                hybrid_scores,
+            )
+            return candidates[:top_k]
+
+        logger.info(
+            "Reranking status=success provider=%s model=%s candidates=%d "
+            "latency_ms=%.1f hybrid_scores=%s rerank_scores=%s",
+            provider,
+            model_name,
+            len(candidates),
+            (time.perf_counter() - started) * 1000,
+            hybrid_scores,
+            [
+                item.rerank_score if item.rerank_score is not None else item.score
+                for item in ranked
+            ],
+        )
+        return ranked[:top_k]

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 import os
+import threading
 import time
 from typing import Any
 
@@ -12,6 +14,8 @@ from rag.retrieval.dense import RetrievedChunk
 class OpenRouterReranker:
     """OpenRouter rerank adapter implementing the Eval Runner reranker contract."""
 
+    provider = "openrouter"
+
     def __init__(
         self,
         model_name: str,
@@ -19,12 +23,21 @@ class OpenRouterReranker:
         api_key: str | None = None,
         base_url: str = "https://openrouter.ai/api/v1",
         timeout: float = 60.0,
+        total_timeout: float | None = None,
         max_retries: int = 3,
         client: httpx.Client | None = None,
     ) -> None:
         if not model_name.strip():
             raise ValueError("OpenRouter reranker model must not be empty")
-        if timeout <= 0 or max_retries < 0:
+        if (
+            not math.isfinite(timeout)
+            or timeout <= 0
+            or (
+                total_timeout is not None
+                and (not math.isfinite(total_timeout) or total_timeout <= 0)
+            )
+            or max_retries < 0
+        ):
             raise ValueError("timeout and retries are invalid")
         key = api_key or os.getenv("OPENROUTER_API_KEY")
         if not key:
@@ -32,6 +45,8 @@ class OpenRouterReranker:
                 "OPENROUTER_API_KEY is required for OpenRouter reranking"
             )
         self.model_name = model_name
+        self._timeout = timeout
+        self._total_timeout = total_timeout
         self._max_retries = max_retries
         self._client = client or httpx.Client(
             base_url=base_url.rstrip("/") + "/",
@@ -43,17 +58,36 @@ class OpenRouterReranker:
         )
         self._owns_client = client is None
         self._usage = {"requests": 0, "total_tokens": 0, "search_units": 0}
+        self._usage_lock = threading.Lock()
 
     @property
     def usage(self) -> dict[str, int]:
-        return dict(self._usage)
+        with self._usage_lock:
+            return dict(self._usage)
 
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         last_error: Exception | None = None
+        deadline = (
+            time.monotonic() + self._total_timeout
+            if self._total_timeout is not None
+            else None
+        )
 
         for attempt in range(self._max_retries + 1):
+            timeout = self._timeout
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("OpenRouter rerank exceeded its time budget")
+                timeout = min(timeout, remaining)
             try:
-                response = self._client.post("rerank", json=payload)
+                response = self._client.post(
+                    "rerank",
+                    json=payload,
+                    timeout=timeout,
+                )
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise TimeoutError("OpenRouter rerank exceeded its time budget")
 
                 # Retry transient errors: timeout, rate limit, server error.
                 if response.status_code in (408, 429) or response.status_code >= 500:
@@ -63,6 +97,8 @@ class OpenRouterReranker:
                 response.raise_for_status()
 
                 body = response.json()
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise TimeoutError("OpenRouter rerank exceeded its time budget")
 
                 if not isinstance(body, dict):
                     raise TypeError("OpenRouter rerank response must be an object")
@@ -97,8 +133,20 @@ class OpenRouterReranker:
                 if not retryable or attempt >= self._max_retries:
                     break
 
-                time.sleep(min(2**attempt, 8))
+                delay = min(2**attempt, 8)
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError(
+                            "OpenRouter rerank exceeded its time budget"
+                        ) from exc
+                    delay = min(delay, remaining)
+                time.sleep(delay)
 
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("OpenRouter rerank exceeded its time budget") from (
+                last_error
+            )
         raise RuntimeError(
             f"OpenRouter rerank request failed: {error_message}"
         ) from last_error
@@ -147,11 +195,16 @@ class OpenRouterReranker:
             score = result.get("relevance_score")
             if (
                 not isinstance(index, int)
+                or isinstance(index, bool)
                 or not 0 <= index < len(candidates)
                 or index in seen
             ):
                 raise ValueError("OpenRouter returned an invalid rerank document index")
-            if not isinstance(score, (int, float)):
+            if (
+                isinstance(score, bool)
+                or not isinstance(score, (int, float))
+                or not math.isfinite(score)
+            ):
                 raise TypeError("OpenRouter returned an invalid relevance score")
             seen.add(index)
             original = candidates[index]
@@ -162,12 +215,19 @@ class OpenRouterReranker:
                     score=value,
                     rank=rank,
                     relevance_score=value,
+                    hybrid_score=(
+                        original.hybrid_score
+                        if original.hybrid_score is not None
+                        else original.score
+                    ),
+                    rerank_score=value,
                 )
             )
         usage = body.get("usage") or {}
-        self._usage["requests"] += 1
-        self._usage["total_tokens"] += int(usage.get("total_tokens", 0) or 0)
-        self._usage["search_units"] += int(usage.get("search_units", 0) or 0)
+        with self._usage_lock:
+            self._usage["requests"] += 1
+            self._usage["total_tokens"] += int(usage.get("total_tokens", 0) or 0)
+            self._usage["search_units"] += int(usage.get("search_units", 0) or 0)
         return ranked[:top_k]
 
     def close(self) -> None:

@@ -13,6 +13,8 @@ class RetrievedChunk:
     score: float
     rank: int
     relevance_score: float | None = None
+    hybrid_score: float | None = None
+    rerank_score: float | None = None
 
 
 class DenseRetriever:

@@ -5,6 +5,7 @@ import hashlib
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from rag.parsing.models import ContentKind, validate_content_kind
 from rag.parsing.python_ast import SourceError, decode_source, symbols_for_source
 
 CODE_CHUNK_LINES = 120
@@ -27,6 +28,7 @@ class CodeChunk:
     end_line: int
     text: str
     content_hash: str
+    content_kind: ContentKind = "source"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -49,6 +51,7 @@ def _make_chunk(
     symbol_kind: str,
     parent: str | None,
     strategy: str,
+    content_kind: ContentKind,
 ) -> CodeChunk:
     if start < 1 or end < start or end > len(source_lines):
         raise ValueError(f"Invalid chunk range {start}-{end} for {file_path}")
@@ -79,6 +82,7 @@ def _make_chunk(
         end_line=end,
         text=text,
         content_hash=content_hash,
+        content_kind=content_kind,
     )
 
 
@@ -213,7 +217,9 @@ def chunk_python_source(
     commit_sha: str,
     file_path: str,
     strategy: str = "code",
+    content_kind: ContentKind = "source",
 ) -> list[CodeChunk]:
+    content_kind = validate_content_kind(content_kind)
     if strategy not in {"code", "fixed"}:
         raise ValueError("strategy must be 'code' or 'fixed'")
     source_lines = source.splitlines(keepends=True)
@@ -265,6 +271,7 @@ def chunk_python_source(
             symbol_kind=item["kind"],
             parent=item["parent"],
             strategy=strategy,
+            content_kind=content_kind,
         )
         for item in ranges
         if item["end"] >= item["start"]
@@ -278,6 +285,7 @@ def chunk_python_bytes(
     commit_sha: str,
     file_path: str,
     strategy: str = "code",
+    content_kind: ContentKind = "source",
 ) -> list[CodeChunk]:
     source = decode_source(data, file_path)
     # Build symbol records as a shared parser consistency check.
@@ -288,4 +296,5 @@ def chunk_python_bytes(
         commit_sha=commit_sha,
         file_path=file_path,
         strategy=strategy,
+        content_kind=content_kind,
     )

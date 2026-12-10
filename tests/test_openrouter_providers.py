@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from rag.embeddings.openrouter import OpenRouterEmbedder
+from rag.retrieval import openrouter_reranker
 from rag.retrieval.dense import RetrievedChunk
 from rag.retrieval.openrouter_reranker import OpenRouterReranker
 
@@ -100,11 +101,13 @@ def test_openrouter_reranker_maps_results_to_original_candidates():
             },
             score=0.8,
             rank=1,
+            relevance_score=0.82,
         ),
         RetrievedChunk(
             chunk={"file_path": "b.py", "qualname": "beta", "text": "def beta(): pass"},
             score=0.7,
             rank=2,
+            relevance_score=0.73,
         ),
     ]
 
@@ -113,9 +116,126 @@ def test_openrouter_reranker_maps_results_to_original_candidates():
     assert len(ranked) == 1
     assert ranked[0].chunk["file_path"] == "b.py"
     assert ranked[0].score == pytest.approx(0.91)
+    assert ranked[0].hybrid_score == pytest.approx(0.7)
     assert ranked[0].relevance_score == pytest.approx(0.91)
+    assert ranked[0].rerank_score == pytest.approx(0.91)
     assert reranker.usage == {"requests": 1, "total_tokens": 32, "search_units": 1}
     client.close()
+
+
+@pytest.mark.parametrize("status", [408, 429, 503])
+def test_openrouter_reranker_retries_rate_limit_and_server_error(status, monkeypatch):
+    attempts = 0
+    monkeypatch.setattr(openrouter_reranker.time, "sleep", lambda _: None)
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(status, json={"error": "temporary"})
+        return httpx.Response(
+            200,
+            json={"results": [{"index": 0, "relevance_score": 0.8}]},
+        )
+
+    client = make_client(handler)
+    reranker = OpenRouterReranker(
+        "vendor/rerank-model",
+        api_key="test-key",
+        client=client,
+        max_retries=2,
+    )
+    result = reranker.rerank(
+        "query",
+        [RetrievedChunk({"text": "candidate"}, 0.5, 1, relevance_score=0.7)],
+        top_k=1,
+    )
+
+    assert attempts == 2
+    assert result[0].rerank_score == pytest.approx(0.8)
+    assert result[0].hybrid_score == pytest.approx(0.5)
+    assert result[0].relevance_score == pytest.approx(0.8)
+    client.close()
+
+
+def test_openrouter_reranker_does_not_retry_non_retryable_client_error():
+    attempts = 0
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(400, json={"error": "invalid request"})
+
+    client = make_client(handler)
+    reranker = OpenRouterReranker(
+        "vendor/rerank-model",
+        api_key="test-key",
+        client=client,
+        max_retries=3,
+    )
+    with pytest.raises(RuntimeError, match="OpenRouter rerank request failed"):
+        reranker.rerank(
+            "query", [RetrievedChunk({"text": "candidate"}, 0.5, 1)], top_k=1
+        )
+    assert attempts == 1
+    client.close()
+
+
+def test_openrouter_reranker_total_timeout_bounds_retries(monkeypatch):
+    clock = [0.0]
+    attempts = 0
+    monkeypatch.setattr(openrouter_reranker.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        openrouter_reranker.time,
+        "sleep",
+        lambda delay: clock.__setitem__(0, clock[0] + delay),
+    )
+
+    def handler(request):
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(429, json={"error": "rate limited"})
+
+    client = make_client(handler)
+    reranker = OpenRouterReranker(
+        "vendor/rerank-model",
+        api_key="test-key",
+        client=client,
+        timeout=10,
+        total_timeout=2,
+        max_retries=5,
+    )
+    with pytest.raises(TimeoutError, match="time budget"):
+        reranker.rerank(
+            "query", [RetrievedChunk({"text": "candidate"}, 0.5, 1)], top_k=1
+        )
+
+    assert attempts == 2
+    assert clock[0] == 2
+    client.close()
+
+
+def test_openrouter_reranker_closes_only_a_client_it_owns(monkeypatch):
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    injected = make_client(lambda _request: httpx.Response(200, json={"results": []}))
+    owned = FakeClient()
+    monkeypatch.setattr(openrouter_reranker.httpx, "Client", lambda **kwargs: owned)
+    OpenRouterReranker("vendor/rerank-model", api_key="test-key").close()
+    assert owned.closed
+
+    OpenRouterReranker(
+        "vendor/rerank-model",
+        api_key="test-key",
+        client=injected,
+    ).close()
+    assert not injected.is_closed
+    injected.close()
 
 
 def test_openrouter_requires_api_key(monkeypatch):

@@ -158,6 +158,20 @@ Unsupported citation markers are discarded; an answer without a valid citation
 fails closed to the insufficient-evidence response. Retrieved repository text
 is explicitly treated as untrusted data in the generation instructions.
 
+### Optional hybrid reranking
+
+Reranking is off by default. To use the local cross-encoder, set
+`RERANKER_PROVIDER=local` (the default). To use MongoDB Rerank 2.5 Lite through
+OpenRouter, set `RERANKER_PROVIDER=openrouter`, configure
+`OPENROUTER_RERANKER_MODEL=mongodb/rerank-2.5-lite`, and provide
+`OPENROUTER_API_KEY`. The remote rerank request has a maximum 10-second budget.
+If reranking fails or times out, the service keeps the original Hybrid ranking.
+`options.rerank=true` is only supported with `options.mode=hybrid`.
+
+The Web service can enable this for requests by setting
+`RAG_QUERY_RERANK=true`; it must send `options: { "mode": "hybrid", "rerank": true }`
+to the RAG query endpoint. The RAG service itself remains opt-in per request.
+
 Current live-service scope is intentionally partial: `GET /v1/health` and
 `POST /v1/query` are implemented. Index creation/status/deletion and snapshot
 file retrieval remain pending; create and index repositories with the CLI.

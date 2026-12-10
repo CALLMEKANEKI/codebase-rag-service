@@ -15,7 +15,7 @@ from rag.generation.context import build_context
 from rag.retrieval.bm25 import BM25Retriever
 from rag.retrieval.dense import RetrievedChunk
 from rag.retrieval.hybrid import HybridRetriever
-from rag.retrieval.reranker import CrossEncoderReranker, RerankingRetriever
+from rag.retrieval.reranker import CrossEncoderReranker, Reranker, RerankingRetriever
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +51,10 @@ def _relevant_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
         if not str(item.chunk.get("text") or "").strip():
             continue
         score = item.relevance_score
+        if score is None and item.rerank_score is not None:
+            # Reranker scores have a provider-specific scale, not the relevance gate's scale.
+            relevant.append(item)
+            continue
         if score is None:
             score = item.score
         if float(score) >= _MIN_RELEVANCE_SCORE:
@@ -67,6 +71,7 @@ def _retrieve_for_index(
     rerank: bool,
     query_service: Any,
     index_storage_path: Path,
+    reranker: Reranker | None = None,
 ) -> list[RetrievedChunk]:
     dense = query_service.retriever
     if mode == "dense":
@@ -79,7 +84,10 @@ def _retrieve_for_index(
             BM25Retriever(index_storage_path),
         )
         if rerank:
-            retriever = RerankingRetriever(retriever, CrossEncoderReranker())
+            retriever = RerankingRetriever(
+                retriever,
+                reranker if reranker is not None else CrossEncoderReranker(),
+            )
     return retriever.retrieve(index_id, question, top_k=top_k)
 
 
@@ -156,6 +164,7 @@ def run_multi_query(
     registry: Any,
     index_storage_path: str | Path,
     vector_store: Any = None,
+    reranker: Reranker | None = None,
     timeout_seconds: float = 60.0,
     debug: bool = False,
 ) -> dict[str, Any]:
@@ -308,6 +317,7 @@ def run_multi_query(
                     rerank=rerank,
                     query_service=query_service,
                     index_storage_path=storage_root,
+                    reranker=reranker,
                 )
             except BaseException:
                 _RETRIEVAL_CAPACITY.release()

@@ -1,5 +1,7 @@
+import logging
+
 from rag.retrieval.dense import RetrievedChunk
-from rag.retrieval.reranker import CrossEncoderReranker
+from rag.retrieval.reranker import CrossEncoderReranker, RerankingRetriever
 
 
 class FakeScorer:
@@ -17,3 +19,84 @@ def test_cross_encoder_reranker_reorders_candidates():
     results = reranker.rerank("how dispatch works", candidates, top_k=2)
     assert [item.chunk["chunk_id"] for item in results] == ["b", "a"]
     assert [item.rank for item in results] == [1, 2]
+    assert results[0].hybrid_score == 0.8
+    assert results[0].rerank_score == 0.9
+    assert results[0].relevance_score > 0.5
+
+
+def test_reranking_timeout_falls_back_to_original_order_and_logs(caplog):
+    class BaseRetriever:
+        def retrieve(self, index_id, query, top_k):
+            return [
+                RetrievedChunk({"chunk_id": "first"}, 0.8, 1, relevance_score=0.8),
+                RetrievedChunk({"chunk_id": "second"}, 0.7, 2, relevance_score=0.7),
+            ]
+
+    class TimeoutReranker:
+        provider = "openrouter"
+        model_name = "mongodb/rerank-2.5-lite"
+
+        def rerank(self, query, candidates, *, top_k):
+            raise TimeoutError("deadline")
+
+    caplog.set_level(logging.WARNING, logger="rag.retrieval.reranker")
+    results = RerankingRetriever(BaseRetriever(), TimeoutReranker()).retrieve(
+        "idx_test", "question", top_k=2
+    )
+
+    assert [item.chunk["chunk_id"] for item in results] == ["first", "second"]
+    assert [item.score for item in results] == [0.8, 0.7]
+    assert "status=timeout" in caplog.text
+    assert "hybrid_scores=[0.8, 0.7]" in caplog.text
+    assert "rerank_scores=[]" in caplog.text
+
+
+def test_reranking_provider_error_falls_back_to_hybrid_order():
+    class BaseRetriever:
+        def retrieve(self, index_id, query, top_k):
+            return [RetrievedChunk({"chunk_id": "hybrid"}, 0.8, 1)]
+
+    class BrokenReranker:
+        provider = "openrouter"
+        model_name = "test/model"
+
+        def rerank(self, query, candidates, *, top_k):
+            raise RuntimeError("provider unavailable")
+
+    results = RerankingRetriever(BaseRetriever(), BrokenReranker()).retrieve(
+        "idx_test", "question", top_k=1
+    )
+
+    assert results[0].chunk["chunk_id"] == "hybrid"
+    assert results[0].score == 0.8
+
+
+def test_openrouter_score_is_not_used_as_relevance_score():
+    class BaseRetriever:
+        def retrieve(self, index_id, query, top_k):
+            return [RetrievedChunk({"chunk_id": "candidate"}, 0.2, 1)]
+
+    class OpenRouterReranker:
+        provider = "openrouter"
+        model_name = "mongodb/rerank-2.5-lite"
+
+        def rerank(self, query, candidates, *, top_k):
+            item = candidates[0]
+            return [
+                RetrievedChunk(
+                    item.chunk,
+                    score=0.95,
+                    rank=1,
+                    relevance_score=0.95,
+                    hybrid_score=item.score,
+                    rerank_score=0.95,
+                )
+            ]
+
+    result = RerankingRetriever(BaseRetriever(), OpenRouterReranker()).retrieve(
+        "idx_test", "question", top_k=1
+    )[0]
+
+    assert result.score == result.rerank_score == 0.95
+    assert result.hybrid_score == 0.2
+    assert result.relevance_score is None
