@@ -94,17 +94,17 @@ def run_indexing(
                     if metadata.language is not None:
                         path = index_root / "snapshot" / relative
                         source_bytes = path.read_bytes()
-                        symbol_docs = {}
-                        if metadata.language == "python":
-                            source_text = decode_source(source_bytes, relative)
-                            symbol_docs = {
-                                item["qualname"]: item["doc_first_line"]
-                                for item in symbols_for_source(
-                                    source_text, repo="", file_path=relative
-                                )
-                                if item.get("doc_first_line")
-                            }
                         try:
+                            symbol_docs = {}
+                            if metadata.language == "python":
+                                source_text = decode_source(source_bytes, relative)
+                                symbol_docs = {
+                                    item["qualname"]: item["doc_first_line"]
+                                    for item in symbols_for_source(
+                                        source_text, repo="", file_path=relative
+                                    )
+                                    if item.get("doc_first_line")
+                                }
                             file_chunks = chunk_source_bytes(
                                 source_bytes,
                                 index_id=index_id,
