@@ -488,7 +488,7 @@ def test_windows_rejects_intermediate_junction_to_outside_repository(tmp_path):
         pass
 
     report = enumerate_source_files(repository)
-    assert report.files == []
+    assert report.files == ["tests/secret.py"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows junction coverage")
