@@ -702,7 +702,9 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
     assert normalized_text == "def answer():\n    return 42\n"
 
 
-def test_local_ingest_cli_reports_partial_parser_failures(tmp_path, monkeypatch, capsys):
+def test_local_ingest_cli_reports_partial_parser_failures(
+    tmp_path, monkeypatch, capsys
+):
     from rag.cli import ingest
 
     repository = tmp_path / "partial-repo"
