@@ -129,7 +129,10 @@ def test_indexing_pipeline_snapshots_mixed_languages_and_chunks_python_only(
         "python": 2,
         "typescript": 1,
     }
-    assert manifest["stats"]["chunked_by_language"] == {"python": 2, "typescript": 1}
+    assert manifest["stats"]["chunked_by_language"] == {
+        "python": 2,
+        "typescript": 1,
+    }
     assert manifest["stats"]["skipped_by_language"] == {
         "documentation": 1,
         "unknown": 1,
