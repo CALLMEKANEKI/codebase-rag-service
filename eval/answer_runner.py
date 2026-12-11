@@ -15,7 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from eval.runner import _build_chunks, _load_dataset
-from eval.tools.corpus import DEFAULT_PROFILES, ConfigurationError, load_profiles, verify_checkout
+from eval.tools.corpus import (
+    DEFAULT_PROFILES,
+    ConfigurationError,
+    load_profiles,
+    verify_checkout,
+)
 from rag.config import get_settings
 from rag.embeddings.cache import CachedEmbedder, SQLiteEmbeddingCache
 from rag.embeddings.openrouter import OpenRouterEmbedder
