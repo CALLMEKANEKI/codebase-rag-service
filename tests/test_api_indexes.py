@@ -287,3 +287,61 @@ def test_file_viewer_returns_language_for_all_supported_sources(tmp_path):
     for file_path, (language, _content) in cases.items():
         result = _read_snapshot_file(index_root, file_path, 1, None)
         assert result["language"] == language
+
+
+
+def test_index_status_reports_parser_error_when_all_source_files_fail(
+    tmp_path, monkeypatch
+):
+    store = FakeStore()
+
+    def fake_runtime(app):
+        runtime = (FakeEmbedder(), store, FakeCache())
+        app.state.embedding_runtime = runtime
+        app.state.resources.append(("runtime", runtime))
+        return runtime
+
+    def fake_indexing(**kwargs):
+        kwargs["update_status"](
+            status="failed",
+            stage="parsing",
+            error_code="PARSER_ERROR",
+            error_message="No supported source files could be parsed successfully",
+        )
+        raise RuntimeError("worker observed the persisted parser failure")
+
+    monkeypatch.setattr(api_main, "_get_embedding_runtime", fake_runtime)
+    monkeypatch.setattr(api_main, "run_indexing", fake_indexing)
+    app = create_app(
+        settings=Settings(
+            rag_api_key="test-key",
+            index_storage_path=tmp_path / "indexes",
+            index_registry_path=tmp_path / "index_registry.sqlite",
+        )
+    )
+
+    with TestClient(app) as client:
+        created = client.post(
+            "/v1/indexes",
+            headers={"X-API-Key": "test-key"},
+            json={"repo_url": "https://github.com/example/broken"},
+        )
+        assert created.status_code == 202
+        index_id = created.json()["index_id"]
+
+        status = None
+        for _ in range(100):
+            response = client.get(
+                f"/v1/indexes/{index_id}", headers={"X-API-Key": "test-key"}
+            )
+            status = response.json()
+            if status["status"] == "failed":
+                break
+            time.sleep(0.01)
+
+        assert status["status"] == "failed"
+        assert status["stage"] == "parsing"
+        assert status["error"] == {
+            "code": "PARSER_ERROR",
+            "message": "No supported source files could be parsed successfully",
+        }
