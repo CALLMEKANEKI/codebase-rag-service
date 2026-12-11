@@ -46,7 +46,9 @@ class StaticRetriever:
     def __init__(self, chunks: list[RetrievedChunk]) -> None:
         self.chunks = chunks
 
-    def retrieve(self, index_id: str, query: str, top_k: int = 10) -> list[RetrievedChunk]:
+    def retrieve(
+        self, index_id: str, query: str, top_k: int = 10
+    ) -> list[RetrievedChunk]:
         return self.chunks[:top_k]
 
 
@@ -104,7 +106,9 @@ def _primary_chunks(
                 "Oracle context could not match primary ground truth: "
                 f"{gt['file_path']}:{gt_start}-{gt_end}"
             )
-        best = max(matches, key=lambda item: (item[0], item[1], str(item[2].get("chunk_id"))))[2]
+        best = max(
+            matches, key=lambda item: (item[0], item[1], str(item[2].get("chunk_id")))
+        )[2]
         chunk_id = str(best.get("chunk_id") or "")
         if chunk_id not in selected_ids:
             selected_ids.add(chunk_id)
@@ -112,7 +116,9 @@ def _primary_chunks(
     return selected
 
 
-def _citation_stats(raw_answer: str | None, sources: list[dict[str, Any]]) -> dict[str, Any]:
+def _citation_stats(
+    raw_answer: str | None, sources: list[dict[str, Any]]
+) -> dict[str, Any]:
     markers = _CITATION.findall(raw_answer or "")
     valid_ids = {int(source["ref_id"]) for source in sources}
     valid = sum(int(marker) in valid_ids for marker in markers)
@@ -139,7 +145,9 @@ def _is_refusal(answer: str, raw_answer: str | None) -> bool:
     return any(phrase in text for phrase in phrases)
 
 
-def _record(record: dict[str, Any], variant: str, result: Any, elapsed_ms: float) -> dict[str, Any]:
+def _record(
+    record: dict[str, Any], variant: str, result: Any, elapsed_ms: float
+) -> dict[str, Any]:
     sources = result.context_sources or []
     raw = result.raw_answer
     return {
@@ -174,18 +182,22 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     unanswerable = [row for row in rows if not row["answerable"]]
     latencies = [row["latency_ms"] for row in rows]
     marker_count = sum(row["citation_metrics"]["citation_marker_count"] for row in rows)
-    valid_count = sum(row["citation_metrics"]["valid_citation_marker_count"] for row in rows)
+    valid_count = sum(
+        row["citation_metrics"]["valid_citation_marker_count"] for row in rows
+    )
     return {
         "questions": len(rows),
         "answerable_questions": len(answerable),
         "unanswerable_questions": len(unanswerable),
         "answerable_refusal_rate": (
             sum(row["refusal_detected"] for row in answerable) / len(answerable)
-            if answerable else None
+            if answerable
+            else None
         ),
         "unanswerable_refusal_rate": (
             sum(row["refusal_detected"] for row in unanswerable) / len(unanswerable)
-            if unanswerable else None
+            if unanswerable
+            else None
         ),
         "citation_validity": valid_count / marker_count if marker_count else None,
         "citation_markers": marker_count,
@@ -204,7 +216,8 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def run(args: argparse.Namespace) -> dict[str, Any]:
     args.output.mkdir(parents=True, exist_ok=True)
     existing_outputs = [
-        name for name in ("answer_raw.jsonl", "answer_summary.json", "manual_review.csv")
+        name
+        for name in ("answer_raw.jsonl", "answer_summary.json", "manual_review.csv")
         if (args.output / name).exists()
     ]
     if existing_outputs:
@@ -223,12 +236,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if missing:
             raise ConfigurationError(f"question IDs not found: {sorted(missing)}")
     if args.smoke:
-        records = (
-            [row for row in records if row["answerable"]][:4]
-            + [row for row in records if not row["answerable"]][:2]
-        )
+        records = [row for row in records if row["answerable"]][:4] + [
+            row for row in records if not row["answerable"]
+        ][:2]
     elif args.limit:
-        records = records[:args.limit]
+        records = records[: args.limit]
     if not records:
         raise ConfigurationError("No questions selected")
 
@@ -243,17 +255,23 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     retrieval_root = args.retrieval_output.resolve(strict=True)
     retrieval_summary_path = retrieval_root / "retrieval_summary.json"
     if not retrieval_summary_path.is_file():
-        raise ConfigurationError(f"Missing WP8.2 retrieval summary: {retrieval_summary_path}")
+        raise ConfigurationError(
+            f"Missing WP8.2 retrieval summary: {retrieval_summary_path}"
+        )
     retrieval_summary = json.loads(retrieval_summary_path.read_text(encoding="utf-8"))
     retrieval_meta = retrieval_summary.get("metadata", {})
     settings = get_settings()
 
     if args.embedding_provider == "openrouter":
         if not settings.openrouter_api_key:
-            raise ConfigurationError("OPENROUTER_API_KEY is required for OpenRouter embeddings")
+            raise ConfigurationError(
+                "OPENROUTER_API_KEY is required for OpenRouter embeddings"
+            )
         embedder_base = OpenRouterEmbedder(
-            args.embedding_model, api_key=settings.openrouter_api_key,
-            timeout=args.embedding_timeout, dimension=args.embedding_dimension,
+            args.embedding_model,
+            api_key=settings.openrouter_api_key,
+            timeout=args.embedding_timeout,
+            dimension=args.embedding_dimension,
         )
     else:
         embedder_base = SentenceTransformerEmbedder(args.embedding_model, args.device)
@@ -277,15 +295,22 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
     if args.reranker_provider == "openrouter":
         if not settings.openrouter_api_key:
-            raise ConfigurationError("OPENROUTER_API_KEY is required for OpenRouter reranking")
+            raise ConfigurationError(
+                "OPENROUTER_API_KEY is required for OpenRouter reranking"
+            )
         reranker = OpenRouterReranker(
-            args.reranker_model, api_key=settings.openrouter_api_key,
-            timeout=args.reranker_timeout, total_timeout=args.reranker_timeout,
+            args.reranker_model,
+            api_key=settings.openrouter_api_key,
+            timeout=args.reranker_timeout,
+            total_timeout=args.reranker_timeout,
         )
     else:
-        reranker = CrossEncoderReranker(args.reranker_model, device=args.reranker_device)
+        reranker = CrossEncoderReranker(
+            args.reranker_model, device=args.reranker_device
+        )
     retriever = RerankingRetriever(
-        hybrid, reranker,
+        hybrid,
+        reranker,
         candidate_multiplier=args.candidate_multiplier,
         max_candidates=args.max_candidates,
     )
@@ -310,14 +335,17 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 index_id = "eval_" + profiles[repo_id].id_prefix
                 print(
                     f"[answer-eval] {number}/{len(records)} {record['id']}",
-                    file=sys.stderr, flush=True,
+                    file=sys.stderr,
+                    flush=True,
                 )
                 started = time.perf_counter()
                 normal = normal_service.query(
                     index_id, record["question"], top_k=args.top_k, debug=True
                 )
                 normal_row = _record(
-                    record, "retrieved_context", normal,
+                    record,
+                    "retrieved_context",
+                    normal,
                     (time.perf_counter() - started) * 1000,
                 )
                 stream.write(json.dumps(normal_row, ensure_ascii=False) + "\n")
@@ -325,15 +353,23 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 rows.append(normal_row)
 
                 if args.oracle and record["answerable"]:
-                    oracle_chunks = _primary_chunks(chunks_by_repo[repo_id], record["relevant"])
-                    oracle_service = QueryService(StaticRetriever(oracle_chunks), language_model)
+                    oracle_chunks = _primary_chunks(
+                        chunks_by_repo[repo_id], record["relevant"]
+                    )
+                    oracle_service = QueryService(
+                        StaticRetriever(oracle_chunks), language_model
+                    )
                     started = time.perf_counter()
                     oracle = oracle_service.query(
-                        index_id, record["question"],
-                        top_k=max(1, len(oracle_chunks)), debug=True,
+                        index_id,
+                        record["question"],
+                        top_k=max(1, len(oracle_chunks)),
+                        debug=True,
                     )
                     oracle_row = _record(
-                        record, "oracle_primary_context", oracle,
+                        record,
+                        "oracle_primary_context",
+                        oracle,
                         (time.perf_counter() - started) * 1000,
                     )
                     stream.write(json.dumps(oracle_row, ensure_ascii=False) + "\n")
@@ -355,7 +391,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 "reranker_model": reranker.model_name,
                 "llm_provider": settings.llm_provider,
                 "llm_model": (
-                    settings.gemini_model if settings.llm_provider == "gemini"
+                    settings.gemini_model
+                    if settings.llm_provider == "gemini"
                     else settings.openrouter_model_list
                 ),
                 "top_k": args.top_k,
@@ -386,18 +423,33 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         with (args.output / "manual_review.csv").open(
             "w", encoding="utf-8-sig", newline=""
         ) as csv_file:
-            writer = csv.DictWriter(csv_file, fieldnames=[
-                "question_id", "variant", "answerable", "key_point_coverage",
-                "citation_support", "hallucination", "refusal_correct", "notes",
-            ])
+            writer = csv.DictWriter(
+                csv_file,
+                fieldnames=[
+                    "question_id",
+                    "variant",
+                    "answerable",
+                    "key_point_coverage",
+                    "citation_support",
+                    "hallucination",
+                    "refusal_correct",
+                    "notes",
+                ],
+            )
             writer.writeheader()
             for row in rows:
-                writer.writerow({
-                    "question_id": row["question_id"], "variant": row["variant"],
-                    "answerable": row["answerable"], "key_point_coverage": "",
-                    "citation_support": "", "hallucination": "",
-                    "refusal_correct": "", "notes": "",
-                })
+                writer.writerow(
+                    {
+                        "question_id": row["question_id"],
+                        "variant": row["variant"],
+                        "answerable": row["answerable"],
+                        "key_point_coverage": "",
+                        "citation_support": "",
+                        "hallucination": "",
+                        "refusal_correct": "",
+                        "notes": "",
+                    }
+                )
         return summary
     finally:
         store.close()
@@ -420,12 +472,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--flask-root", type=Path, required=True)
     parser.add_argument("--retrieval-output", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("eval/results/answer-dev"))
-    parser.add_argument("--embedding-provider", choices=("local", "openrouter"), default="openrouter")
+    parser.add_argument(
+        "--embedding-provider", choices=("local", "openrouter"), default="openrouter"
+    )
     parser.add_argument("--embedding-model", default="qwen/qwen3-embedding-8b")
     parser.add_argument("--embedding-dimension", type=int, default=None)
     parser.add_argument("--embedding-timeout", type=float, default=60.0)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    parser.add_argument("--reranker-provider", choices=("local", "openrouter"), default="openrouter")
+    parser.add_argument(
+        "--reranker-provider", choices=("local", "openrouter"), default="openrouter"
+    )
     parser.add_argument("--reranker-model", default="voyageai/rerank-3-lite")
     parser.add_argument("--reranker-timeout", type=float, default=10.0)
     parser.add_argument("--reranker-device", default="auto")
@@ -434,9 +490,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--question-id", action="append", default=[])
-    parser.add_argument("--smoke", action="store_true", help="Select four answerable and two unanswerable Dev questions.")
-    parser.add_argument("--oracle", action="store_true", help="Also run GT-primary oracle context for answerable questions.")
-    parser.add_argument("--allow-test-evaluation", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Select four answerable and two unanswerable Dev questions.",
+    )
+    parser.add_argument(
+        "--oracle",
+        action="store_true",
+        help="Also run GT-primary oracle context for answerable questions.",
+    )
+    parser.add_argument(
+        "--allow-test-evaluation", action="store_true", help=argparse.SUPPRESS
+    )
     return parser
 
 
@@ -449,11 +515,17 @@ def main(argv: list[str] | None = None) -> int:
         except ImportError:
             pass
         if (
-            args.top_k < 1 or args.candidate_multiplier < 1 or args.max_candidates < 1
-            or args.limit is not None and args.limit < 1
-            or args.embedding_timeout <= 0 or args.reranker_timeout <= 0
+            args.top_k < 1
+            or args.candidate_multiplier < 1
+            or args.max_candidates < 1
+            or args.limit is not None
+            and args.limit < 1
+            or args.embedding_timeout <= 0
+            or args.reranker_timeout <= 0
         ):
-            raise ConfigurationError("top-k, candidate-pool and timeout settings must be positive")
+            raise ConfigurationError(
+                "top-k, candidate-pool and timeout settings must be positive"
+            )
         summary = run(args)
         print(json.dumps(summary, ensure_ascii=False, indent=2))
         return 0
