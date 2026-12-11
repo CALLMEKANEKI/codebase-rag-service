@@ -4,12 +4,12 @@
 
 Deployment is intentionally deferred. There is no hosted URL or production environment to integrate with yet.
 
-The backend is available on the open branch `work/wp6-retrieval-reranking` in PR #10. It has not been merged into `main`. Until the project owner approves the merge, clone this branch explicitly. After the PR is merged, the web team can use the repository's default branch instead.
+The backend's current integration work is on branch `feat/api-integration-wp7`, stacked on the merged multi-language baseline `feat/java-csharp-parser-wp4`. Clone the WP7 branch while it is under review; after WP7 is accepted and merged into its base, use the updated base branch.
 
 ## 1. Clone and install (Windows PowerShell)
 
 ```powershell
-git clone --branch work/wp6-retrieval-reranking https://github.com/CALLMEKANEKI/codebase-rag-service.git
+git clone --branch feat/api-integration-wp7 https://github.com/CALLMEKANEKI/codebase-rag-service.git
 cd codebase-rag-service
 
 py -3.11 -m venv .venv
@@ -106,9 +106,21 @@ Supported retrieval modes are `dense` and `hybrid`. Reranking is optional, requi
 | GET | `/v1/indexes/{id}` | Poll index status |
 | DELETE | `/v1/indexes/{id}` | Cancel/delete an index |
 | GET | `/v1/indexes/{id}/files` | Read a bounded source-file line range |
-| POST | `/v1/query` | Ask a question and receive answer/citations |
+| POST | `/v1/query` | Legacy single-index question and citations |
+| POST | `/v1/query/multi` | D40 multi-index question, Focus fallback, outcomes and provenance |
 
-The API contract source remains `contracts/openapi.yaml`. Do not change it as part of frontend integration without a separate approval.
+The API contract source remains `contracts/openapi.yaml`. WP7 adds optional index-language and parser-failure statistics while preserving existing `files` / `chunks` fields and the legacy single-index endpoint.
+
+### Multi-language index status and file viewer
+
+`GET /v1/indexes/{id}` keeps the existing `status`, `progress`, `commit_sha`, `stats.files`, and `stats.chunks` fields. Ready indexes also expose:
+- `files_by_language`: snapshotted source-file counts.
+- `chunked_files_by_language`: files that produced at least one chunk.
+- `chunks_by_language`: generated chunk counts.
+- `parse_failures` and `failed_by_language`.
+- `failure_samples`: up to 20 entries with path, language, and safe `PARSER_ERROR` code only.
+
+A ready index may be partial when `parse_failures > 0`; successfully parsed files remain searchable and failed files remain available in the immutable snapshot viewer. If every supported source file fails parsing, the index ends in `failed` with `PARSER_ERROR`. `GET /v1/indexes/{id}/files` returns the file's manifest language (`python`, `javascript`, `typescript`, `tsx`, `java`, or `c_sharp`).
 
 ## 6. Integration constraints to account for
 
@@ -139,7 +151,10 @@ Verify actual timeout settings in the Web HTTP client, reverse proxy/nginx, and 
 - [ ] Web developer can clone the documented branch and install dependencies.
 - [ ] Backend starts and `GET /v1/health` returns `{"status":"ok"}`.
 - [ ] A public repository can be indexed and reaches `ready`.
-- [ ] Hybrid query returns an answer and citations.
+- [ ] Hybrid single-index query returns an answer and citations.
+- [ ] Multi-index query uses only server-authorized Scope, applies Focus-first fallback within Scope, and returns per-repository outcomes with provenance.
+- [ ] Index status displays language statistics and reports partial parser failures without marking a usable partial index as failed.
+- [ ] File viewer returns the correct language for Python, JavaScript, TypeScript/TSX, Java, and C#.
 - [ ] Web integration uses a server-side proxy for API-key handling, or an explicitly approved CORS design.
 - [ ] Frontend and backend agree on request/response fields from `contracts/openapi.yaml`.
 
@@ -209,7 +224,7 @@ Contract behavior:
 - HTTP 200 can represent completed or partial execution. HTTP 503 `ALL_INDEXES_UNAVAILABLE` means no supplied index could be queried. HTTP 504 `TIMEOUT` means the shared 60-second RAG deadline elapsed.
 - The browser-facing Web DTO must replace RAG index IDs with Web repository IDs and display names. Do not expose `index_id` in browser responses, history, or citations.
 
-This branch contains the initial RAG implementation only. Do not treat it as D40 acceptance: the added unit tests and Web/RAG E2E have not yet been run.
+The RAG multi-index implementation and deterministic two-repository service-level regression coverage are present and validated in CI. This does not constitute live HTTP Web↔RAG integration or browser-driven D40 acceptance; those remain separate Web-team checks. The held-out Test set is not evaluated by the normal CI workflow.
 
 ## 10. RAG D40 validation update — 2026-11-29
 
