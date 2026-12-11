@@ -14,6 +14,8 @@ class QueryResult:
     citations: list[dict[str, Any]]
     usage: dict[str, int | None] | None
     debug: dict[str, Any] | None
+    raw_answer: str | None = None
+    context_sources: list[dict[str, Any]] | None = None
 
 
 class QueryService:
@@ -84,4 +86,24 @@ class QueryService:
                     for item in retrieved
                 ],
             }
-        return QueryResult(answer, citations, usage, debug_info)
+        context_sources = [
+            {
+                "ref_id": source.ref_id,
+                "chunk_id": str(source.chunk.get("chunk_id") or ""),
+                "file_path": str(source.chunk.get("file_path") or ""),
+                "start_line": int(source.chunk.get("start_line") or 1),
+                "end_line": int(source.chunk.get("end_line") or source.chunk.get("start_line") or 1),
+                "symbol": source.chunk.get("qualname") or source.chunk.get("symbol_name"),
+                "score": source.score,
+                "snippet": str(source.chunk.get("text") or ""),
+            }
+            for source in context.sources
+        ]
+        return QueryResult(
+            answer,
+            citations,
+            usage,
+            debug_info,
+            raw_answer=generated.text,
+            context_sources=context_sources,
+        )
