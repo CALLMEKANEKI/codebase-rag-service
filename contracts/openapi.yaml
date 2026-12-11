@@ -134,6 +134,15 @@ paths:
                     stats:
                       files: 24
                       chunks: 412
+                      files_by_language:
+                        python: 24
+                      chunked_files_by_language:
+                        python: 24
+                      chunks_by_language:
+                        python: 412
+                      parse_failures: 0
+                      failed_by_language: {}
+                      failure_samples: []
                     error: null
                 embedding:
                   summary: Dang tao embedding
@@ -637,6 +646,7 @@ components:
         - REPO_NOT_FOUND
         - REPO_TOO_LARGE
         - INVALID_REPO
+        - PARSER_ERROR
         - INVALID_REQUEST
         - ALL_INDEXES_UNAVAILABLE
         - INDEX_NOT_READY
@@ -702,6 +712,19 @@ components:
         total_files:
           type: integer
           minimum: 0
+    IndexFileFailure:
+      type: object
+      required: [path, language, code]
+      properties:
+        path:
+          type: string
+          description: Relative path of a source file that was excluded from retrieval.
+        language:
+          type: string
+          enum: [python, javascript, typescript, tsx, java, c_sharp]
+        code:
+          type: string
+          enum: [PARSER_ERROR]
     IndexStats:
       type: object
       required: [files, chunks]
@@ -712,6 +735,40 @@ components:
         chunks:
           type: integer
           minimum: 0
+        files_by_language:
+          type: object
+          description: Number of snapshotted source files grouped by detected language.
+          additionalProperties:
+            type: integer
+            minimum: 0
+        chunked_files_by_language:
+          type: object
+          description: Number of source files that produced at least one chunk, grouped by language.
+          additionalProperties:
+            type: integer
+            minimum: 0
+        chunks_by_language:
+          type: object
+          description: Number of generated chunks grouped by detected language.
+          additionalProperties:
+            type: integer
+            minimum: 0
+        parse_failures:
+          type: integer
+          minimum: 0
+          description: Total source files excluded because their parser failed. A ready index with a non-zero value is a partial index.
+        failed_by_language:
+          type: object
+          description: Number of parser-failed source files grouped by language.
+          additionalProperties:
+            type: integer
+            minimum: 0
+        failure_samples:
+          type: array
+          maxItems: 20
+          description: First 20 parser failures, without raw parser diagnostics or source content.
+          items:
+            $ref: '#/components/schemas/IndexFileFailure'
     IndexError:
       type: object
       required: [code, message]
