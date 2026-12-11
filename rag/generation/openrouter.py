@@ -75,10 +75,11 @@ def _error_details(
             elif error is not None:
                 error_body = str(error)
             else:
-                # Do not dump a successful completion body (which may contain
-                # repository excerpts or generated text) when parsing fails.
+                # Keep the exception's safe diagnostic summary, but never dump
+                # a successful completion body that may contain source or generated text.
                 error_body = (
-                    f"Response JSON had no error field; keys={sorted(payload.keys())}"
+                    f"{str(exc) or exc.__class__.__name__}; "
+                    f"response_keys={sorted(payload.keys())}"
                 )
         else:
             error_body = response.text or error_body
