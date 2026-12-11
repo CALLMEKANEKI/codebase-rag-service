@@ -9,6 +9,8 @@ from rag.parsing.models import ContentKind, validate_content_kind
 from rag.parsing.python_ast import SourceError, decode_source, symbols_for_source
 from rag.parsing.registry import default_parser_registry
 
+_PARSER_REGISTRY = default_parser_registry()
+
 CODE_CHUNK_LINES = 120
 WINDOW_LINES = 60
 WINDOW_OVERLAP = 10
@@ -376,7 +378,7 @@ def chunk_source_text(
             )
         ]
     else:
-        parsed = default_parser_registry().parse(
+        parsed = _PARSER_REGISTRY.parse(
             source, file_path=file_path, content_kind=content_kind
         )
         if parsed.status in {"unsupported", "failed"}:
