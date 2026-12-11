@@ -1,0 +1,71 @@
+# WP8.3 — Answer, Citation and Oracle Evaluation
+
+## Scope
+
+The answer evaluation runner reuses the persistent WP8.2 retrieval index and the same embedding model. It runs Hybrid + Reranking, then invokes the configured LLM adapter. It does not change the public API response contract, production defaults, or local .env file.
+
+The runner stores raw model text, the validated answer, citation metadata, and the exact source snippets supplied to the model in evaluation artifacts only.
+
+## Preconditions
+
+1. Preserve the WP8.2 output directory. It must contain retrieval_summary.json, qdrant/, indexes/, and embedding_cache.sqlite.
+2. The embedding model must exactly match the model recorded in retrieval_summary.json. The runner rejects a mismatch.
+3. Configure the existing LLM settings in .env: LLM_PROVIDER and either OPENROUTER_API_KEY / OPENROUTER_MODELS or GEMINI_API_KEY / GEMINI_MODEL.
+4. Use the selected retrieval configuration: Qwen3 Embedding 8B and Voyage Rerank 3 Lite. The runner does not modify API runtime defaults.
+
+## A — Generation smoke test (Dev only)
+
+Run a mixed smoke set containing four answerable and two unanswerable questions:
+
+PowerShell command:
+
+python -m eval.answer_runner `
+  --dataset eval/datasets/dev/E2_Dev_24.jsonl `
+  --fastapi-root E:\path\to\fastapi `
+  --flask-root E:\path\to\flask `
+  --retrieval-output eval/results/openrouter/qwen3-8b_voyage-rerank-3-lite/dev-vi `
+  --output eval/results/answer-dev-smoke `
+  --embedding-provider openrouter `
+  --embedding-model qwen/qwen3-embedding-8b `
+  --reranker-provider openrouter `
+  --reranker-model voyageai/rerank-3-lite `
+  --smoke
+
+Inspect raw and validated answers, refusal behavior, citation IDs, selected source snippets, usage and latency. Do not use Test for smoke testing or tuning.
+
+## B — Full Dev Answer Evaluation
+
+Remove --smoke to run the complete Dev split. The runner creates:
+
+- answer_raw.jsonl: per-question raw answer, validated answer, citations, exact context sources, usage, latency, and automatic citation-validity data.
+- answer_summary.json: aggregate refusal, citation-validity and latency summaries, plus run metadata.
+- manual_review.csv: scoring template for key-point coverage, citation support, hallucination and refusal correctness.
+
+Scoring rules:
+
+- Key-point coverage is the fraction of ground-truth key points present and correct.
+- Citation validity only proves that each marker maps to a supplied source.
+- Citation support requires checking that the cited source supports the claim it is attached to.
+- Hallucination is a manual binary flag.
+- Refusal detection in the summary is heuristic; manually score refusal correctness.
+
+Do not infer citation support, key-point coverage or hallucination from citation validity.
+
+## C — Oracle Context
+
+Add --oracle to run the same LLM on ground-truth primary chunks for answerable questions. The runner matches chunks to ground-truth line ranges using the established >=50% line-coverage rule and retains code_flow primary order. Both normal retrieval and oracle results are written to answer_raw.jsonl.
+
+Interpretation after manual scoring:
+
+- Oracle correct + retrieved-context wrong: likely retrieval/context-selection failure.
+- Both wrong: likely generation, prompt or model failure.
+- Both correct: no observed failure for that question.
+
+Oracle is not run for unanswerable questions. The held-out Test split remains locked during tuning. Its explicit unlock is reserved for the separately approved final evaluation.
+
+## Limitations
+
+- Refusal detection is a heuristic and must be reviewed.
+- Key-point coverage, citation support and hallucination require manual scoring.
+- LLM provider/model metadata is read from the local environment; keep it fixed between runs.
+- The runner does not change .env, production defaults, or the WP8.2 retrieval index.
