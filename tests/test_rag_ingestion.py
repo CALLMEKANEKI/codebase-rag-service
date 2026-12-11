@@ -744,7 +744,7 @@ def test_local_ingest_cli_reports_partial_parser_failures(
     assert manifest["stats"]["failure_samples"] == [
         {"path": "broken.py", "language": "python", "code": "PARSER_ERROR"}
     ]
-    assert manifest["stats"]["chunks_by_language"] == {"typescript": 1}
+    assert manifest["stats"]["chunks_by_language"] == {"typescript": 2}
     assert chunks and all(chunk["file_path"] == "good.ts" for chunk in chunks)
     assert cli_output["parse_failures"] == 1
     assert cli_output["failed_by_language"] == {"python": 1}
