@@ -425,7 +425,7 @@ def test_empty_tree_sitter_source_is_clean_and_content_kind_is_transmitted():
     assert parsed.content_kind == "documentation"
     assert chunks[0].content_kind == "documentation"
     assert chunks[0].to_dict()["content_kind"] == "documentation"
-    assert CHUNKER_VERSION == "python-ast-v1"
+    assert CHUNKER_VERSION == "unified-symbol-v2"
 
 
 def test_parser_diagnostic_contract_fields_are_explicit():
