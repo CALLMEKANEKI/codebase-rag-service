@@ -127,6 +127,7 @@ def test_metrics_report_all_requested_k_values():
     assert metrics["recall_at_1"] == 1.0
     assert metrics["precision_at_1"] == 1.0
 
+
 def _write_dataset(tmp_path, monkeypatch, split, *, location=None):
     eval_root = tmp_path / "eval"
     dataset_root = eval_root / "datasets"
