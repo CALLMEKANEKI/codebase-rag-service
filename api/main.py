@@ -495,21 +495,35 @@ def create_app(
                         files_by_language[language] = (
                             files_by_language.get(language, 0) + 1
                         )
+            chunked_files_by_language = manifest_stats.get("chunked_by_language")
+            chunks_by_language = manifest_stats.get("chunks_by_language")
+            failed_by_language = manifest_stats.get("failed_by_language")
+            failure_samples = manifest_stats.get("failure_samples")
             response_stats = response.get("stats") or {}
             response_stats.update(
                 {
                     "files_by_language": files_by_language,
-                    "chunked_files_by_language": manifest_stats.get(
-                        "chunked_by_language", {}
+                    "chunked_files_by_language": (
+                        chunked_files_by_language
+                        if isinstance(chunked_files_by_language, dict)
+                        else {}
                     ),
-                    "chunks_by_language": manifest_stats.get(
-                        "chunks_by_language", {}
+                    "chunks_by_language": (
+                        chunks_by_language
+                        if isinstance(chunks_by_language, dict)
+                        else {}
                     ),
                     "parse_failures": int(manifest_stats.get("parse_failures", 0)),
-                    "failed_by_language": manifest_stats.get(
-                        "failed_by_language", {}
+                    "failed_by_language": (
+                        failed_by_language
+                        if isinstance(failed_by_language, dict)
+                        else {}
                     ),
-                    "failure_samples": manifest_stats.get("failure_samples", [])[:20],
+                    "failure_samples": (
+                        failure_samples[:20]
+                        if isinstance(failure_samples, list)
+                        else []
+                    ),
                 }
             )
             response["stats"] = response_stats
