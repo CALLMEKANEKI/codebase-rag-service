@@ -18,16 +18,16 @@ class Result:
 
 
 def test_ground_truth_coverage_threshold_is_inclusive_at_fifty_percent():
-    relevant = [{"file_path": "a.py", "start_line": 10, "end_line": 29}]
+    relevant = [{"file_path": "a.py", "start_line": 10, "end_line": 109}]
 
     assert not is_relevant(
-        {"file_path": "a.py", "start_line": 10, "end_line": 18}, relevant
+        {"file_path": "a.py", "start_line": 10, "end_line": 58}, relevant
     )
     assert is_relevant(
-        {"file_path": "a.py", "start_line": 10, "end_line": 19}, relevant
+        {"file_path": "a.py", "start_line": 10, "end_line": 59}, relevant
     )
     assert is_relevant(
-        {"file_path": "a.py", "start_line": 10, "end_line": 20}, relevant
+        {"file_path": "a.py", "start_line": 10, "end_line": 60}, relevant
     )
 
 
