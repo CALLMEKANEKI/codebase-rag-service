@@ -136,7 +136,7 @@ def run_indexing(
             )
             if not chunks:
                 raise UnsupportedRepositoryError(
-                    "Repository contains no indexable Python chunks"
+                    "Repository contains no indexable source chunks"
                 )
             check_cancelled()
             update_status(status="embedding", stage="embedding")
