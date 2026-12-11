@@ -261,7 +261,6 @@ def test_file_viewer_rejects_range_start_after_eof(tmp_path):
         raise AssertionError("start beyond EOF should be rejected")
 
 
-
 def test_file_viewer_returns_language_for_all_supported_sources(tmp_path):
     from api.main import _read_snapshot_file
 
@@ -287,7 +286,6 @@ def test_file_viewer_returns_language_for_all_supported_sources(tmp_path):
     for file_path, (language, _content) in cases.items():
         result = _read_snapshot_file(index_root, file_path, 1, None)
         assert result["language"] == language
-
 
 
 def test_index_status_reports_parser_error_when_all_source_files_fail(
