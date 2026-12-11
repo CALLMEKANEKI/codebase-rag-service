@@ -106,7 +106,11 @@ def run_indexing(
                             {
                                 **parsed_chunk.to_dict(),
                                 **(
-                                    {"doc_first_line": symbol_docs[parsed_chunk.qualname]}
+                                    {
+                                        "doc_first_line": symbol_docs[
+                                            parsed_chunk.qualname
+                                        ]
+                                    }
                                     if parsed_chunk.qualname in symbol_docs
                                     else {}
                                 ),
