@@ -14,7 +14,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from eval.metrics import hit_at_k, ndcg_at_k, recall_at_k, reciprocal_rank
+from eval.metrics import (
+    hit_at_k,
+    ndcg_at_k,
+    precision_at_k,
+    recall_at_k,
+    reciprocal_rank,
+)
 from eval.tools.corpus import (
     DEFAULT_PROFILES,
     ConfigurationError,
@@ -78,13 +84,19 @@ def _percentile(values: list[float], percentile: float) -> float | None:
 
 
 def _metrics(ranked: list, relevant: list[dict[str, Any]]) -> dict[str, float]:
-    return {
-        "hit_at_5": hit_at_k(ranked, relevant, 5),
-        "recall_at_5": recall_at_k(ranked, relevant, 5),
-        "recall_at_10": recall_at_k(ranked, relevant, 10),
-        "mrr_at_10": reciprocal_rank(ranked[:10], relevant),
-        "ndcg_at_10": ndcg_at_k(ranked, relevant, 10),
-    }
+    metrics = {f"hit_at_{k}": hit_at_k(ranked, relevant, k) for k in (1, 3, 5, 10)}
+    metrics.update(
+        {f"recall_at_{k}": recall_at_k(ranked, relevant, k) for k in (1, 3, 5, 10)}
+    )
+    metrics.update(
+        {
+            f"precision_at_{k}": precision_at_k(ranked, relevant, k)
+            for k in (1, 3, 5, 10)
+        }
+    )
+    metrics["mrr_at_10"] = reciprocal_rank(ranked[:10], relevant)
+    metrics["ndcg_at_10"] = ndcg_at_k(ranked, relevant, 10)
+    return metrics
 
 
 def _ranked_payload(ranked: list) -> list[dict[str, Any]]:
@@ -104,9 +116,9 @@ def _ranked_payload(ranked: list) -> list[dict[str, Any]]:
 
 def _aggregate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     metric_names = (
-        "hit_at_5",
-        "recall_at_5",
-        "recall_at_10",
+        *(f"hit_at_{k}" for k in (1, 3, 5, 10)),
+        *(f"recall_at_{k}" for k in (1, 3, 5, 10)),
+        *(f"precision_at_{k}" for k in (1, 3, 5, 10)),
         "mrr_at_10",
         "ndcg_at_10",
     )
@@ -214,6 +226,13 @@ def _build_chunks(repo_id: str, repo_root: Path, profile, index_id: str):
 def run(args: argparse.Namespace) -> dict[str, Any]:
     dataset_path = args.dataset
     records = _load_dataset(dataset_path)
+    if records[0]["split"] == "test" and not getattr(
+        args, "allow_test_evaluation", False
+    ):
+        raise ConfigurationError(
+            "Test-set evaluation is locked until Dev tuning and configuration are frozen; "
+            "pass --allow-test-evaluation only for the approved final validation run"
+        )
     profiles = load_profiles(args.profiles)
     repo_roots = {
         "fastapi/fastapi": args.fastapi_root,
@@ -264,6 +283,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         chunker_version=CHUNKER_VERSION,
         header_enabled=args.header_enabled,
     )
+    cache_bytes_before_indexing = (
+        cache_path.stat().st_size if cache_path.exists() else 0
+    )
     embedder = CachedEmbedder(embedder_base, cache)
     store = QdrantVectorStore(path=qdrant_path)
     reranker_model = args.reranker_model
@@ -300,17 +322,26 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             profile = profiles[repo_id]
             index_id = "eval_" + profile.id_prefix
             print(f"[eval] indexing {repo_id}...", file=sys.stderr, flush=True)
-            started = time.perf_counter()
+            chunk_build_started = time.perf_counter()
             chunks, file_count = _build_chunks(
                 repo_id, repo_roots[repo_id], profile, index_id
             )
+            chunk_build_ms = (time.perf_counter() - chunk_build_started) * 1000
+
+            bm25_build_started = time.perf_counter()
             BM25Index.build(bm25_root / index_id / "bm25.sqlite3", chunks)
+            bm25_build_ms = (time.perf_counter() - bm25_build_started) * 1000
+
             from rag.indexing import IndexingService
 
+            dense_store_bytes_before = _directory_size(qdrant_path)
+            dense_index_started = time.perf_counter()
             IndexingService(embedder, store).index_chunks(
                 index_id, chunks, batch_size=args.batch_size
             )
-            build_ms = (time.perf_counter() - started) * 1000
+            dense_index_build_ms = (time.perf_counter() - dense_index_started) * 1000
+            dense_store_bytes_after = _directory_size(qdrant_path)
+            build_ms = chunk_build_ms + bm25_build_ms + dense_index_build_ms
             print(
                 f"[eval] indexed {repo_id}: {len(chunks)} chunks in {build_ms:.0f} ms",
                 file=sys.stderr,
@@ -331,10 +362,17 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 "files": file_count,
                 "chunks": len(chunks),
                 "build_ms": build_ms,
+                "chunk_build_ms": chunk_build_ms,
+                "bm25_build_ms": bm25_build_ms,
+                "dense_index_build_ms": dense_index_build_ms,
                 "bm25_index_bytes": (bm25_root / index_id / "bm25.sqlite3")
                 .stat()
                 .st_size,
-                "dense_store_bytes_after_index": _directory_size(qdrant_path),
+                "dense_store_bytes_before_index": dense_store_bytes_before,
+                "dense_store_bytes_total_after_index": dense_store_bytes_after,
+                "dense_store_bytes_delta_during_indexing": max(
+                    0, dense_store_bytes_after - dense_store_bytes_before
+                ),
                 "embedding_model": embedder.model_name,
                 "embedding_device": getattr(embedder_base, "device", "remote_api"),
             }
@@ -541,7 +579,21 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     "time.perf_counter; embedding and BM25 lazy-load paths warmed; "
                     "cross-encoder loaded before timing; sequential per-question execution"
                 ),
-                "cache_state": "persistent SQLite cache; see output directory",
+                "cache_state": (
+                    "persistent SQLite cache; retrieval paths warmed before timing; "
+                    "cache hit/miss counts are not instrumented"
+                ),
+                "embedding_cache_bytes_before_indexing": cache_bytes_before_indexing,
+                "embedding_cache_bytes_after_indexing": (
+                    cache_path.stat().st_size if cache_path.exists() else 0
+                ),
+                "relevance_policy": {
+                    "ground_truth_line_coverage_threshold": 0.5,
+                    "line_ranges_are_inclusive": True,
+                    "duplicate_ground_truth_ranges_deduplicated": True,
+                    "precision_denominator": "requested_k",
+                    "multi_evidence_matching": "maximum one-to-one chunk-to-ground-truth matching",
+                },
                 "provider_usage": {
                     "embedding": getattr(embedder_base, "usage", None),
                     "reranker": getattr(reranker, "usage", None),
@@ -614,6 +666,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-candidates", type=int, default=50)
     parser.add_argument("--rrf-k", type=int, default=60)
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument(
+        "--allow-test-evaluation",
+        action="store_true",
+        help=(
+            "Unlock the held-out Test split for the single approved final validation run; "
+            "never use during Dev tuning or CI"
+        ),
+    )
     parser.add_argument("--header-enabled", action="store_true")
     parser.add_argument("--context-max-chars", type=int, default=48_000)
     return parser
