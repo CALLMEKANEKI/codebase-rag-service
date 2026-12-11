@@ -1,5 +1,7 @@
 import json
 import threading
+
+import pytest
 from pathlib import Path
 
 from rag.indexing_pipeline import IndexCancelled, ParserFailureError, run_indexing
