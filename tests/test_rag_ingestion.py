@@ -213,9 +213,7 @@ def test_python_compatibility_enumerator_excludes_other_languages(tmp_path):
     assert report.selected_by_language == {"python": 1}
 
 
-@pytest.mark.parametrize(
-    "directory", ["tests", "Tests", "TESTS", "test", "Test"]
-)
+@pytest.mark.parametrize("directory", ["tests", "Tests", "TESTS", "test", "Test"])
 def test_filter_includes_test_directory_names_case_insensitively(tmp_path, directory):
     test_directory = tmp_path / directory
     test_directory.mkdir()
