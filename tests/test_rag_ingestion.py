@@ -700,3 +700,51 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
     assert python_chunks
     normalized_text = python_chunks[0]["text"].replace("\r\n", "\n").replace("\r", "\n")
     assert normalized_text == "def answer():\n    return 42\n"
+
+
+
+def test_local_ingest_cli_reports_partial_parser_failures(
+    tmp_path, monkeypatch, capsys
+):
+    from rag.cli import ingest
+
+    repository = tmp_path / "partial-repo"
+    repository.mkdir()
+    (repository / "broken.py").write_text(
+        "def broken(:\n    return 1\n", encoding="utf-8"
+    )
+    (repository / "good.ts").write_text(
+        "export function answer() { return 42; }\n", encoding="utf-8"
+    )
+    monkeypatch.setattr("rag.cli.resolve_commit_sha", lambda _root: "a" * 40)
+
+    output = tmp_path / "partial-index"
+    args = argparse.Namespace(
+        index_id="idx_partial",
+        output=str(output),
+        local_path=str(repository),
+        repo_url=None,
+        ref=None,
+        strategy="code",
+        max_files=2_000,
+        max_file_bytes=256 * 1024,
+        max_total_bytes=50 * 1024 * 1024,
+    )
+
+    assert ingest(args) == 0
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    chunks = [
+        json.loads(line)
+        for line in (output / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    cli_output = json.loads(capsys.readouterr().out)
+
+    assert manifest["stats"]["parse_failures"] == 1
+    assert manifest["stats"]["failed_by_language"] == {"python": 1}
+    assert manifest["stats"]["failure_samples"] == [
+        {"path": "broken.py", "language": "python", "code": "PARSER_ERROR"}
+    ]
+    assert manifest["stats"]["chunks_by_language"] == {"typescript": 1}
+    assert chunks and all(chunk["file_path"] == "good.ts" for chunk in chunks)
+    assert cli_output["parse_failures"] == 1
+    assert cli_output["failed_by_language"] == {"python": 1}
