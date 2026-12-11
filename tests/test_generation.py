@@ -173,3 +173,16 @@ def test_context_reports_sources_truncated_by_character_budget():
 
     assert context.sources == ()
     assert context.truncated_sources == 2
+
+
+def test_query_service_preserves_raw_generation_and_context_sources_for_evaluation():
+    retriever = FakeRetriever([RetrievedChunk(chunk(), 0.9, 1)])
+    llm = FakeLLM("The function dispatches the request [1].")
+    result = QueryService(retriever, llm).query(
+        "idx_demo", "What does it do?", debug=False
+    )
+
+    assert result.raw_answer == "The function dispatches the request [1]."
+    assert result.context_sources[0]["ref_id"] == 1
+    assert result.context_sources[0]["file_path"] == "src/app.py"
+    assert result.context_sources[0]["snippet"] == "def dispatch_request(): pass"
