@@ -29,6 +29,7 @@ from rag.generation.service import QueryService
 from rag.index_registry import IndexRegistry
 from rag.indexing_pipeline import IndexCancelled, run_indexing
 from rag.ingestion.clone import validate_repo_url
+from rag.ingestion.filters import classify_file
 from rag.parsing.chunking import CHUNKER_VERSION
 from rag.retrieval.bm25 import BM25Retriever
 from rag.retrieval.dense import DenseRetriever
@@ -277,15 +278,19 @@ def _read_snapshot_file(
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise APIError(404, "INDEX_NOT_FOUND", "Index not found") from exc
-    allowed = {item.get("path") for item in manifest.get("files", [])}
     normalized = relative.as_posix()
-    if normalized not in allowed:
+    file_entry = next(
+        (item for item in manifest.get("files", []) if item.get("path") == normalized),
+        None,
+    )
+    if file_entry is None:
         raise APIError(
             404,
             "FILE_NOT_FOUND",
             "File not found in index snapshot",
             {"path": relative_path},
         )
+    language = file_entry.get("language") or classify_file(normalized).language
 
     snapshot_root = (index_root / "snapshot").resolve()
     file_path = index_root / "snapshot" / Path(*relative.parts)
@@ -330,7 +335,7 @@ def _read_snapshot_file(
         "start": start,
         "end": last,
         "content": "".join(lines[start - 1 : last]),
-        "language": "python",
+        "language": language,
     }
 
 
@@ -462,7 +467,61 @@ def create_app(
             raise APIError(
                 404, "INDEX_NOT_FOUND", "Index not found", {"index_id": index_id}
             )
-        return request.app.state.registry.to_api(row)
+        response = request.app.state.registry.to_api(row)
+        if row["status"] == "ready":
+            index_root = Path(request.app.state.settings.index_storage_path) / index_id
+            try:
+                manifest = json.loads(
+                    (index_root / "manifest.json").read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError):
+                manifest = {}
+            manifest_stats = manifest.get("stats", {})
+            files_by_language = manifest_stats.get("snapshotted_by_language")
+            if not isinstance(files_by_language, dict):
+                files_by_language = {}
+                for item in manifest.get("files", []):
+                    path = item.get("path")
+                    language = item.get("language")
+                    if path and not language:
+                        language = classify_file(path).language
+                    if language:
+                        files_by_language[language] = (
+                            files_by_language.get(language, 0) + 1
+                        )
+            chunked_files_by_language = manifest_stats.get("chunked_by_language")
+            chunks_by_language = manifest_stats.get("chunks_by_language")
+            failed_by_language = manifest_stats.get("failed_by_language")
+            failure_samples = manifest_stats.get("failure_samples")
+            response_stats = response.get("stats") or {}
+            response_stats.update(
+                {
+                    "files_by_language": files_by_language,
+                    "chunked_files_by_language": (
+                        chunked_files_by_language
+                        if isinstance(chunked_files_by_language, dict)
+                        else {}
+                    ),
+                    "chunks_by_language": (
+                        chunks_by_language
+                        if isinstance(chunks_by_language, dict)
+                        else {}
+                    ),
+                    "parse_failures": int(manifest_stats.get("parse_failures", 0)),
+                    "failed_by_language": (
+                        failed_by_language
+                        if isinstance(failed_by_language, dict)
+                        else {}
+                    ),
+                    "failure_samples": (
+                        failure_samples[:20]
+                        if isinstance(failure_samples, list)
+                        else []
+                    ),
+                }
+            )
+            response["stats"] = response_stats
+        return response
 
     @app.delete(
         "/v1/indexes/{index_id}",

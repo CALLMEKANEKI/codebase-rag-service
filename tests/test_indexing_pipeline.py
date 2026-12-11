@@ -2,7 +2,9 @@ import json
 import threading
 from pathlib import Path
 
-from rag.indexing_pipeline import IndexCancelled, run_indexing
+import pytest
+
+from rag.indexing_pipeline import IndexCancelled, ParserFailureError, run_indexing
 from rag.retrieval.bm25 import BM25Retriever
 
 
@@ -72,9 +74,7 @@ def test_indexing_pipeline_creates_snapshot_chunks_and_vectors(tmp_path, monkeyp
     assert lexical_results[0].chunk["index_id"] == "idx_test"
 
 
-def test_indexing_pipeline_snapshots_mixed_languages_and_chunks_python_only(
-    tmp_path, monkeypatch
-):
+def test_indexing_pipeline_snapshots_and_chunks_mixed_languages(tmp_path, monkeypatch):
     def fake_clone(repo_url, destination, ref=None):
         destination = Path(destination)
         destination.mkdir(parents=True)
@@ -133,6 +133,13 @@ def test_indexing_pipeline_snapshots_mixed_languages_and_chunks_python_only(
         "python": 2,
         "typescript": 1,
     }
+    assert manifest["stats"]["chunks_by_language"] == {
+        "python": 2,
+        "typescript": 1,
+    }
+    assert manifest["stats"]["parse_failures"] == 0
+    assert manifest["stats"]["failed_by_language"] == {}
+    assert manifest["stats"]["failure_samples"] == []
     assert manifest["stats"]["skipped_by_language"] == {
         "documentation": 1,
         "unknown": 1,
@@ -216,3 +223,86 @@ def test_indexing_pipeline_accepts_javascript_only_repository(tmp_path, monkeypa
     assert chunks and all(item["file_path"] == "src/index.ts" for item in chunks)
     assert len(store.points) == len(chunks)
     assert statuses[-1]["status"] == "ready"
+
+
+def test_indexing_pipeline_keeps_good_files_when_a_parser_fails(tmp_path, monkeypatch):
+    def fake_clone(repo_url, destination, ref=None):
+        destination = Path(destination)
+        destination.mkdir(parents=True)
+        (destination / "broken.py").write_text(
+            "def broken(:\n    return 1\n", encoding="utf-8"
+        )
+        (destination / "good.py").write_text(
+            "def answer():\n    return 42\n", encoding="utf-8"
+        )
+        return "f" * 40
+
+    monkeypatch.setattr("rag.indexing_pipeline.clone_repository", fake_clone)
+    statuses = []
+    store = FakeStore()
+    index_root = tmp_path / "idx_partial"
+
+    run_indexing(
+        index_id="idx_partial",
+        repo_url="https://github.com/example/partial",
+        ref="main",
+        index_root=index_root,
+        embedder=FakeEmbedder(),
+        store=store,
+        update_status=lambda **values: statuses.append(values),
+        cancelled=threading.Event(),
+    )
+
+    manifest = json.loads((index_root / "manifest.json").read_text(encoding="utf-8"))
+    chunks = [
+        json.loads(line)
+        for line in (index_root / "chunks.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert statuses[-1]["status"] == "ready"
+    assert manifest["stats"]["parse_failures"] == 1
+    assert manifest["stats"]["failed_by_language"] == {"python": 1}
+    assert manifest["stats"]["failure_samples"] == [
+        {"path": "broken.py", "language": "python", "code": "PARSER_ERROR"}
+    ]
+    assert manifest["stats"]["chunked_by_language"] == {"python": 1}
+    assert manifest["stats"]["chunks_by_language"] == {"python": 1}
+    assert chunks and all(item["file_path"] == "good.py" for item in chunks)
+    assert len(store.points) == len(chunks)
+
+
+def test_indexing_pipeline_fails_when_every_source_parser_fails(tmp_path, monkeypatch):
+    def fake_clone(repo_url, destination, ref=None):
+        destination = Path(destination)
+        destination.mkdir(parents=True)
+        (destination / "broken.py").write_text(
+            "def broken(:\n    return 1\n", encoding="utf-8"
+        )
+        return "1" * 40
+
+    monkeypatch.setattr("rag.indexing_pipeline.clone_repository", fake_clone)
+    statuses = []
+    index_root = tmp_path / "idx_all_failed"
+
+    with pytest.raises(
+        ParserFailureError,
+        match="No supported source files could be parsed successfully",
+    ):
+        run_indexing(
+            index_id="idx_all_failed",
+            repo_url="https://github.com/example/all-failed",
+            ref="main",
+            index_root=index_root,
+            embedder=FakeEmbedder(),
+            store=FakeStore(),
+            update_status=lambda **values: statuses.append(values),
+            cancelled=threading.Event(),
+        )
+
+    assert statuses[-1]["status"] == "failed"
+    assert statuses[-1]["error_code"] == "PARSER_ERROR"
+    assert statuses[-1]["stage"] == "parsing"
+    manifest = json.loads((index_root / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["stats"]["chunks"] == 0
+    assert manifest["stats"]["parse_failures"] == 1
