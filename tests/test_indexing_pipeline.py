@@ -74,9 +74,7 @@ def test_indexing_pipeline_creates_snapshot_chunks_and_vectors(tmp_path, monkeyp
     assert lexical_results[0].chunk["index_id"] == "idx_test"
 
 
-def test_indexing_pipeline_snapshots_and_chunks_mixed_languages(
-    tmp_path, monkeypatch
-):
+def test_indexing_pipeline_snapshots_and_chunks_mixed_languages(tmp_path, monkeypatch):
     def fake_clone(repo_url, destination, ref=None):
         destination = Path(destination)
         destination.mkdir(parents=True)
@@ -227,10 +225,7 @@ def test_indexing_pipeline_accepts_javascript_only_repository(tmp_path, monkeypa
     assert statuses[-1]["status"] == "ready"
 
 
-
-def test_indexing_pipeline_keeps_good_files_when_a_parser_fails(
-    tmp_path, monkeypatch
-):
+def test_indexing_pipeline_keeps_good_files_when_a_parser_fails(tmp_path, monkeypatch):
     def fake_clone(repo_url, destination, ref=None):
         destination = Path(destination)
         destination.mkdir(parents=True)
@@ -261,7 +256,9 @@ def test_indexing_pipeline_keeps_good_files_when_a_parser_fails(
     manifest = json.loads((index_root / "manifest.json").read_text(encoding="utf-8"))
     chunks = [
         json.loads(line)
-        for line in (index_root / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
+        for line in (index_root / "chunks.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
     ]
     assert statuses[-1]["status"] == "ready"
     assert manifest["stats"]["parse_failures"] == 1
@@ -275,9 +272,7 @@ def test_indexing_pipeline_keeps_good_files_when_a_parser_fails(
     assert len(store.points) == len(chunks)
 
 
-def test_indexing_pipeline_fails_when_every_source_parser_fails(
-    tmp_path, monkeypatch
-):
+def test_indexing_pipeline_fails_when_every_source_parser_fails(tmp_path, monkeypatch):
     def fake_clone(repo_url, destination, ref=None):
         destination = Path(destination)
         destination.mkdir(parents=True)
