@@ -34,9 +34,7 @@ def test_ground_truth_coverage_threshold_is_inclusive_at_fifty_percent():
 def test_relevance_requires_matching_path_and_valid_inclusive_line_ranges():
     relevant = [{"file_path": "a.py", "start_line": 10, "end_line": 19}]
 
-    assert is_relevant(
-        {"file_path": "a.py", "start_line": 1, "end_line": 14}, relevant
-    )
+    assert is_relevant({"file_path": "a.py", "start_line": 1, "end_line": 14}, relevant)
     assert not is_relevant(
         {"file_path": "b.py", "start_line": 10, "end_line": 19}, relevant
     )
