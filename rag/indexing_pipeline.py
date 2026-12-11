@@ -149,10 +149,9 @@ def run_indexing(
                             chunked_by_language[language] = (
                                 chunked_by_language.get(language, 0) + 1
                             )
-                            chunks_by_language[language] = (
-                                chunks_by_language.get(language, 0)
-                                + len(chunk_records)
-                            )
+                            chunks_by_language[language] = chunks_by_language.get(
+                                language, 0
+                            ) + len(chunk_records)
                     if len(chunks) > MAX_CHUNKS:
                         raise RepositoryLimitError(
                             f"Repository exceeds max_chunks={MAX_CHUNKS}"
