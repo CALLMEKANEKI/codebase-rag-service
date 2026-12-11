@@ -90,7 +90,9 @@ def test_multilanguage_chunks_survive_retrieval_context_and_citations(
         hybrid = HybridRetriever(dense, lexical)
 
         dense_results = dense.retrieve(index_id, target.text, top_k=len(chunks))
-        lexical_results = lexical.retrieve(index_id, expected_qualname, top_k=len(chunks))
+        lexical_results = lexical.retrieve(
+            index_id, expected_qualname, top_k=len(chunks)
+        )
         hybrid_results = hybrid.retrieve(
             index_id,
             expected_qualname,
@@ -98,11 +100,11 @@ def test_multilanguage_chunks_survive_retrieval_context_and_citations(
         )
 
         assert any(item.chunk["chunk_id"] == target.chunk_id for item in dense_results)
-        assert any(item.chunk["chunk_id"] == target.chunk_id for item in lexical_results)
+        assert any(
+            item.chunk["chunk_id"] == target.chunk_id for item in lexical_results
+        )
         selected = next(
-            item
-            for item in hybrid_results
-            if item.chunk["chunk_id"] == target.chunk_id
+            item for item in hybrid_results if item.chunk["chunk_id"] == target.chunk_id
         )
 
         context = build_context([selected])
