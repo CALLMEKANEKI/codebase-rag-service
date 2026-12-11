@@ -28,22 +28,12 @@ from rag.parsing.chunking import SourceError, chunk_source_bytes
         ),
         (
             "src/Greeter.java",
-            (
-                "package sample;\n"
-                "class Greeter {\n"
-                "  void greet() {}\n"
-                "}\n"
-            ),
+            ("package sample;\nclass Greeter {\n  void greet() {}\n}\n"),
             "sample.Greeter.greet",
         ),
         (
             "src/Greeter.cs",
-            (
-                "namespace Sample;\n"
-                "class Greeter {\n"
-                "  void Greet() {}\n"
-                "}\n"
-            ),
+            ("namespace Sample;\nclass Greeter {\n  void Greet() {}\n}\n"),
             "Sample.Greeter.Greet",
         ),
     ],
@@ -82,9 +72,7 @@ def test_unified_chunker_preserves_test_content_kind_and_stable_identity():
 
     assert first
     assert all(chunk.content_kind == "test" for chunk in first)
-    assert [chunk.chunk_id for chunk in first] == [
-        chunk.chunk_id for chunk in second
-    ]
+    assert [chunk.chunk_id for chunk in first] == [chunk.chunk_id for chunk in second]
 
 
 def test_unified_chunker_uses_fixed_windows_for_non_python_sources():
