@@ -20,24 +20,30 @@ from rag.parsing.chunking import SourceError, chunk_source_bytes
         ),
         (
             "src/View.tsx",
-            "interface Props { value: string }\n"
-            "function View(props: Props) { return <div>{props.value}</div>; }\n",
+            (
+                "interface Props { value: string }\n"
+                "function View(props: Props) { return <div>{props.value}</div>; }\n"
+            ),
             "View",
         ),
         (
             "src/Greeter.java",
-            "package sample;\n"
-            "class Greeter {\n"
-            "  void greet() {}\n"
-            "}\n",
+            (
+                "package sample;\n"
+                "class Greeter {\n"
+                "  void greet() {}\n"
+                "}\n"
+            ),
             "sample.Greeter.greet",
         ),
         (
             "src/Greeter.cs",
-            "namespace Sample;\n"
-            "class Greeter {\n"
-            "  void Greet() {}\n"
-            "}\n",
+            (
+                "namespace Sample;\n"
+                "class Greeter {\n"
+                "  void Greet() {}\n"
+                "}\n"
+            ),
             "Sample.Greeter.Greet",
         ),
     ],
