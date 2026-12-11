@@ -52,12 +52,11 @@ def _unique_ranked(ranked: Sequence[Any]) -> list[Any]:
     seen: set[tuple[Any, ...]] = set()
     for result in ranked:
         chunk = result.chunk
+        line_range = _line_range(chunk)
         key = (
-            "chunk_id",
-            chunk.get("chunk_id"),
-        ) if chunk.get("chunk_id") is not None else (
-            "range",
-            *_line_range(chunk) if _line_range(chunk) is not None else ("", 0, 0),
+            ("chunk_id", chunk.get("chunk_id"))
+            if chunk.get("chunk_id") is not None
+            else ("range", *(line_range or ("", 0, 0)))
         )
         if key in seen:
             continue
