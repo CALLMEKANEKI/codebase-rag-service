@@ -22,8 +22,6 @@ EXCLUDED_DIRS = {
     "__pycache__",
     "node_modules",
     "vendor",
-    "tests",
-    "test",
     "docs",
     "examples",
     "docs_src",

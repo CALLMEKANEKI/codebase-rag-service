@@ -77,7 +77,9 @@ def test_filter_includes_only_safe_python_files(tmp_path):
 
     report = enumerate_python_files(tmp_path)
 
-    assert report.files == ["src/app.py"]
+    assert report.files == ["src/app.py", "tests/test_app.py"]
+    assert report.file_metadata["tests/test_app.py"].category == "test"
+    assert report.file_metadata["tests/test_app.py"].content_kind == "test"
     assert report.skipped["sensitive_name"] == 2
     assert report.skipped["extension"] == 1
 
@@ -211,13 +213,25 @@ def test_python_compatibility_enumerator_excludes_other_languages(tmp_path):
     assert report.selected_by_language == {"python": 1}
 
 
-@pytest.mark.parametrize(
-    "directory", ["tests", "Tests", "TESTS", "test", "Test", "docs", "Docs", "DOCS"]
-)
-def test_filter_excluded_directory_names_are_case_insensitive(tmp_path, directory):
-    excluded = tmp_path / directory
-    excluded.mkdir()
-    (excluded / "module.py").write_text("value = 1\n", encoding="utf-8")
+@pytest.mark.parametrize("directory", ["tests", "Tests", "TESTS", "test", "Test"])
+def test_filter_includes_test_directory_names_case_insensitively(tmp_path, directory):
+    test_directory = tmp_path / directory
+    test_directory.mkdir()
+    (test_directory / "module.py").write_text("value = 1\n", encoding="utf-8")
+
+    report = enumerate_source_files(tmp_path)
+
+    relative_path = f"{directory}/module.py"
+    assert report.files == [relative_path]
+    assert report.file_metadata[relative_path].category == "test"
+    assert report.file_metadata[relative_path].content_kind == "test"
+
+
+@pytest.mark.parametrize("directory", ["docs", "Docs", "DOCS"])
+def test_filter_still_excludes_documentation_directories(tmp_path, directory):
+    docs_directory = tmp_path / directory
+    docs_directory.mkdir()
+    (docs_directory / "module.py").write_text("value = 1\n", encoding="utf-8")
 
     report = enumerate_source_files(tmp_path)
 
@@ -474,7 +488,7 @@ def test_windows_rejects_intermediate_junction_to_outside_repository(tmp_path):
         pass
 
     report = enumerate_source_files(repository)
-    assert report.files == []
+    assert report.files == ["tests/secret.py"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows junction coverage")
@@ -700,3 +714,50 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
     assert python_chunks
     normalized_text = python_chunks[0]["text"].replace("\r\n", "\n").replace("\r", "\n")
     assert normalized_text == "def answer():\n    return 42\n"
+
+
+def test_local_ingest_cli_reports_partial_parser_failures(
+    tmp_path, monkeypatch, capsys
+):
+    from rag.cli import ingest
+
+    repository = tmp_path / "partial-repo"
+    repository.mkdir()
+    (repository / "broken.py").write_text(
+        "def broken(:\n    return 1\n", encoding="utf-8"
+    )
+    (repository / "good.ts").write_text(
+        "export function answer() { return 42; }\n", encoding="utf-8"
+    )
+    monkeypatch.setattr("rag.cli.resolve_commit_sha", lambda _root: "a" * 40)
+
+    output = tmp_path / "partial-index"
+    args = argparse.Namespace(
+        index_id="idx_partial",
+        output=str(output),
+        local_path=str(repository),
+        repo_url=None,
+        ref=None,
+        strategy="code",
+        max_files=2_000,
+        max_file_bytes=256 * 1024,
+        max_total_bytes=50 * 1024 * 1024,
+    )
+
+    assert ingest(args) == 0
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    chunks = [
+        json.loads(line)
+        for line in (output / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    cli_output = json.loads(capsys.readouterr().out)
+
+    assert manifest["stats"]["parse_failures"] == 1
+    assert manifest["stats"]["failed_by_language"] == {"python": 1}
+    assert manifest["stats"]["failure_samples"] == [
+        {"path": "broken.py", "language": "python", "code": "PARSER_ERROR"}
+    ]
+    assert manifest["stats"]["chunks_by_language"] == {"typescript": 2}
+    assert chunks and all(chunk["file_path"] == "good.ts" for chunk in chunks)
+    assert cli_output["parse_failures"] == 1
+    assert cli_output["failed_by_language"] == {"python": 1}
