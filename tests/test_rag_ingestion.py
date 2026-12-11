@@ -698,7 +698,5 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
     assert manifest["commit_sha"] == chunks[0]["commit_sha"]
     python_chunks = [chunk for chunk in chunks if chunk["file_path"] == "src/app.py"]
     assert python_chunks
-    normalized_text = (
-        python_chunks[0]["text"].replace("\r\n", "\n").replace("\r", "\n")
-    )
+    normalized_text = python_chunks[0]["text"].replace("\r\n", "\n").replace("\r", "\n")
     assert normalized_text == "def answer():\n    return 42\n"
