@@ -164,6 +164,8 @@ class TreeSitterParser:
                 "function_expression",
             }:
                 return "function"
+            if value is not None and value.type in {"class", "class_expression"}:
+                return "class"
         if node.type in grammar.namespace_nodes:
             return "namespace"
         if node.type in grammar.type_alias_nodes:
@@ -318,6 +320,27 @@ class TreeSitterParser:
         for child in tree.root_node.named_children:
             if child.type == "package_declaration":
                 continue
+            if (
+                self._grammar.language == "c_sharp"
+                and child.type == "file_scoped_namespace_declaration"
+            ):
+                self._append_declarations(
+                    child,
+                    source_bytes,
+                    symbols,
+                    parent_name=parent_name,
+                    parent_kind=parent_kind,
+                )
+                if not self._has_direct_syntax_error(child):
+                    namespace_name = self._node_name(source_bytes, child)
+                    if namespace_name:
+                        parent_name = (
+                            f"{parent_name}.{namespace_name}"
+                            if parent_name
+                            else namespace_name
+                        )
+                        parent_kind = "namespace"
+                continue
             self._append_declarations(
                 child,
                 source_bytes,
@@ -388,6 +411,7 @@ class TypeScriptTreeSitterParser(TreeSitterParser):
                     "class_declaration": "class",
                     "function_declaration": "function",
                     "generator_function_declaration": "function",
+                    "function_signature": "function",
                     "interface_declaration": "interface",
                     "enum_declaration": "enum",
                     "method_definition": "method",
@@ -415,6 +439,7 @@ class TSXTreeSitterParser(TreeSitterParser):
                     "class_declaration": "class",
                     "function_declaration": "function",
                     "generator_function_declaration": "function",
+                    "function_signature": "function",
                     "interface_declaration": "interface",
                     "enum_declaration": "enum",
                     "method_definition": "method",
