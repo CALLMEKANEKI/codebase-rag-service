@@ -328,9 +328,7 @@ def chunk_source_bytes(
     try:
         source = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise SourceError(
-            f"{file_path}: cannot decode source as UTF-8: {exc}"
-        ) from exc
+        raise SourceError(f"{file_path}: cannot decode source as UTF-8: {exc}") from exc
     return chunk_source_text(
         source,
         index_id=index_id,
