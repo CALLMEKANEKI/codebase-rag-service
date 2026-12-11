@@ -60,8 +60,8 @@ def test_create_index_status_and_snapshot_file_lifecycle(tmp_path, monkeypatch):
                 {
                     "files": [
                         {"path": "src/app.py", "language": "python"},
-                        {"path": "module.ts", "language": "typescript"},
-                        {"path": "broken.java", "language": "java"},
+                        {"path": "src/module.ts", "language": "typescript"},
+                        {"path": "src/broken.java", "language": "java"},
                         {"path": "large.py", "language": "python"},
                     ],
                     "stats": {
@@ -78,7 +78,7 @@ def test_create_index_status_and_snapshot_file_lifecycle(tmp_path, monkeypatch):
                         "failed_by_language": {"java": 1},
                         "failure_samples": [
                             {
-                                "path": "broken.java",
+                                "path": "src/broken.java",
                                 "language": "java",
                                 "code": "PARSER_ERROR",
                             }
@@ -146,7 +146,7 @@ def test_create_index_status_and_snapshot_file_lifecycle(tmp_path, monkeypatch):
             "failed_by_language": {"java": 1},
             "failure_samples": [
                 {
-                    "path": "broken.java",
+                    "path": "src/broken.java",
                     "language": "java",
                     "code": "PARSER_ERROR",
                 }
@@ -170,7 +170,7 @@ def test_create_index_status_and_snapshot_file_lifecycle(tmp_path, monkeypatch):
         typescript_file = client.get(
             f"/v1/indexes/{index_id}/files",
             headers={"X-API-Key": "test-key"},
-            params={"path": "module.ts"},
+            params={"path": "src/module.ts"},
         )
         assert typescript_file.status_code == 200
         assert typescript_file.json()["language"] == "typescript"
@@ -178,7 +178,7 @@ def test_create_index_status_and_snapshot_file_lifecycle(tmp_path, monkeypatch):
         failed_parse_file = client.get(
             f"/v1/indexes/{index_id}/files",
             headers={"X-API-Key": "test-key"},
-            params={"path": "broken.java"},
+            params={"path": "src/broken.java"},
         )
         assert failed_parse_file.status_code == 200
         assert failed_parse_file.json()["language"] == "java"
