@@ -77,7 +77,9 @@ def test_filter_includes_only_safe_python_files(tmp_path):
 
     report = enumerate_python_files(tmp_path)
 
-    assert report.files == ["src/app.py"]
+    assert report.files == ["src/app.py", "tests/test_app.py"]
+    assert report.file_metadata["tests/test_app.py"].category == "test"
+    assert report.file_metadata["tests/test_app.py"].content_kind == "test"
     assert report.skipped["sensitive_name"] == 2
     assert report.skipped["extension"] == 1
 
@@ -212,12 +214,26 @@ def test_python_compatibility_enumerator_excludes_other_languages(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "directory", ["tests", "Tests", "TESTS", "test", "Test", "docs", "Docs", "DOCS"]
+    "directory", ["tests", "Tests", "TESTS", "test", "Test"]
 )
-def test_filter_excluded_directory_names_are_case_insensitive(tmp_path, directory):
-    excluded = tmp_path / directory
-    excluded.mkdir()
-    (excluded / "module.py").write_text("value = 1\n", encoding="utf-8")
+def test_filter_includes_test_directory_names_case_insensitively(tmp_path, directory):
+    test_directory = tmp_path / directory
+    test_directory.mkdir()
+    (test_directory / "module.py").write_text("value = 1\n", encoding="utf-8")
+
+    report = enumerate_source_files(tmp_path)
+
+    relative_path = f"{directory}/module.py"
+    assert report.files == [relative_path]
+    assert report.file_metadata[relative_path].category == "test"
+    assert report.file_metadata[relative_path].content_kind == "test"
+
+
+@pytest.mark.parametrize("directory", ["docs", "Docs", "DOCS"])
+def test_filter_still_excludes_documentation_directories(tmp_path, directory):
+    docs_directory = tmp_path / directory
+    docs_directory.mkdir()
+    (docs_directory / "module.py").write_text("value = 1\n", encoding="utf-8")
 
     report = enumerate_source_files(tmp_path)
 
