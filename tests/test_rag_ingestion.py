@@ -679,7 +679,7 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
         "python": 1,
         "typescript": 1,
     }
-    assert manifest["stats"]["chunked_by_language"] == {"python": 1}
+    assert manifest["stats"]["chunked_by_language"] == {"python": 1, "typescript": 1}
     cli_output = json.loads(capsys.readouterr().out)
     assert (
         cli_output["selected_by_language"] == manifest["stats"]["selected_by_language"]
