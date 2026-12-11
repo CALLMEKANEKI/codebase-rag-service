@@ -5,10 +5,9 @@ import hashlib
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from rag.parsing.registry import default_parser_registry
-
 from rag.parsing.models import ContentKind, validate_content_kind
 from rag.parsing.python_ast import SourceError, decode_source, symbols_for_source
+from rag.parsing.registry import default_parser_registry
 
 CODE_CHUNK_LINES = 120
 WINDOW_LINES = 60
