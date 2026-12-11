@@ -83,8 +83,8 @@ def ingest(args: argparse.Namespace) -> int:
         if file_chunks:
             language = metadata.language or "unknown"
             chunked_by_language[language] = chunked_by_language.get(language, 0) + 1
-            chunks_by_language[language] = (
-                chunks_by_language.get(language, 0) + len(file_chunks)
+            chunks_by_language[language] = chunks_by_language.get(language, 0) + len(
+                file_chunks
             )
         if len(chunks) > MAX_CHUNKS:
             raise ValueError(f"Repository exceeds max_chunks={MAX_CHUNKS}")
