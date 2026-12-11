@@ -13,7 +13,7 @@ from rag.indexing import IndexingService
 from rag.ingestion.clone import clone_repository, resolve_commit_sha
 from rag.ingestion.filters import FilterLimits, enumerate_source_files
 from rag.ingestion.snapshot import create_snapshot
-from rag.parsing.chunking import CHUNKER_VERSION, chunk_python_bytes
+from rag.parsing.chunking import CHUNKER_VERSION, chunk_source_bytes
 from rag.retrieval.bm25 import BM25Index
 from rag.retrieval.dense import DenseRetriever
 from rag.vectorstore.qdrant_store import QdrantVectorStore
@@ -56,10 +56,10 @@ def ingest(args: argparse.Namespace) -> int:
     chunked_by_language: dict[str, int] = {}
     for relative in report.files:
         metadata = report.file_metadata[relative]
-        if metadata.language != "python":
+        if metadata.language is None:
             continue
         file_path = snapshot_root / relative
-        file_chunks = chunk_python_bytes(
+        file_chunks = chunk_source_bytes(
             file_path.read_bytes(),
             index_id=index_id,
             commit_sha=commit_sha,
