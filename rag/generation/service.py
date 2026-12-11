@@ -94,8 +94,11 @@ class QueryService:
                 "chunk_id": str(source.chunk.get("chunk_id") or ""),
                 "file_path": str(source.chunk.get("file_path") or ""),
                 "start_line": int(source.chunk.get("start_line") or 1),
-                "end_line": int(source.chunk.get("end_line") or source.chunk.get("start_line") or 1),
-                "symbol": source.chunk.get("qualname") or source.chunk.get("symbol_name"),
+                "end_line": int(
+                    source.chunk.get("end_line") or source.chunk.get("start_line") or 1
+                ),
+                "symbol": source.chunk.get("qualname")
+                or source.chunk.get("symbol_name"),
                 "score": source.score,
                 "snippet": str(source.chunk.get("text") or ""),
             }
