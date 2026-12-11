@@ -15,7 +15,7 @@ from rag.ingestion.filters import (
     enumerate_source_files,
 )
 from rag.ingestion.snapshot import create_snapshot
-from rag.parsing.chunking import chunk_source_bytes
+from rag.parsing.chunking import SourceError, chunk_source_bytes
 from rag.parsing.python_ast import decode_source, symbols_for_source
 from rag.retrieval.bm25 import BM25Index
 from rag.vectorstore.base import VectorStore
@@ -25,6 +25,13 @@ MAX_CHUNKS = 20_000
 
 class UnsupportedRepositoryError(ValueError):
     """Raised when a repository has no source files supported by ingestion."""
+
+
+class ParserFailureError(ValueError):
+    """Raised when every selected source file fails to parse."""
+
+
+MAX_FAILURE_SAMPLES = 20
 
 
 class IndexCancelled(RuntimeError):
@@ -76,6 +83,9 @@ def run_indexing(
             )
             chunks = []
             chunked_by_language: dict[str, int] = {}
+            chunks_by_language: dict[str, int] = {}
+            failed_by_language: dict[str, int] = {}
+            failure_samples: list[dict[str, str]] = []
             chunks_path = index_root / "chunks.jsonl"
             with chunks_path.open("w", encoding="utf-8", newline="\n") as stream:
                 for position, relative in enumerate(report.files, start=1):
@@ -94,14 +104,30 @@ def run_indexing(
                                 )
                                 if item.get("doc_first_line")
                             }
-                        file_chunks = chunk_source_bytes(
-                            source_bytes,
-                            index_id=index_id,
-                            commit_sha=commit_sha,
-                            file_path=relative,
-                            strategy="code",
-                            content_kind=metadata.content_kind or "source",
-                        )
+                        try:
+                            file_chunks = chunk_source_bytes(
+                                source_bytes,
+                                index_id=index_id,
+                                commit_sha=commit_sha,
+                                file_path=relative,
+                                strategy="code",
+                                content_kind=metadata.content_kind or "source",
+                            )
+                        except SourceError:
+                            language = metadata.language
+                            failed_by_language[language] = (
+                                failed_by_language.get(language, 0) + 1
+                            )
+                            if len(failure_samples) < MAX_FAILURE_SAMPLES:
+                                failure_samples.append(
+                                    {
+                                        "path": relative,
+                                        "language": language,
+                                        "code": "PARSER_ERROR",
+                                    }
+                                )
+                            update_status(files_done=position)
+                            continue
                         chunk_records = [
                             {
                                 **parsed_chunk.to_dict(),
@@ -123,6 +149,10 @@ def run_indexing(
                             chunked_by_language[language] = (
                                 chunked_by_language.get(language, 0) + 1
                             )
+                            chunks_by_language[language] = (
+                                chunks_by_language.get(language, 0)
+                                + len(chunk_records)
+                            )
                     if len(chunks) > MAX_CHUNKS:
                         raise RepositoryLimitError(
                             f"Repository exceeds max_chunks={MAX_CHUNKS}"
@@ -133,11 +163,19 @@ def run_indexing(
 
             report.chunked_by_language = chunked_by_language
             manifest["stats"]["chunked_by_language"] = chunked_by_language
+            manifest["stats"]["chunks_by_language"] = chunks_by_language
+            manifest["stats"]["parse_failures"] = sum(failed_by_language.values())
+            manifest["stats"]["failed_by_language"] = failed_by_language
+            manifest["stats"]["failure_samples"] = failure_samples
             manifest["stats"]["chunks"] = len(chunks)
             (index_root / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
+            if not chunks and manifest["stats"]["parse_failures"]:
+                raise ParserFailureError(
+                    "No supported source files could be parsed successfully"
+                )
             if not chunks:
                 raise UnsupportedRepositoryError(
                     "Repository contains no indexable source chunks"
@@ -173,6 +211,14 @@ def run_indexing(
             error_message=None,
         )
     except IndexCancelled:
+        raise
+    except ParserFailureError as exc:
+        update_status(
+            status="failed",
+            stage="parsing",
+            error_code="PARSER_ERROR",
+            error_message=str(exc),
+        )
         raise
     except UnsupportedRepositoryError as exc:
         update_status(
