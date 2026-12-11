@@ -149,6 +149,7 @@ def _record(record: dict[str, Any], variant: str, result: Any, elapsed_ms: float
         "refusal_detected": _is_refusal(result.answer, raw),
         "citations": result.citations,
         "context_sources": sources,
+        "context_chars": sum(len(source.get("snippet") or "") for source in sources),
         "citation_metrics": _citation_stats(raw, sources),
         "usage": result.usage,
         "latency_ms": round(elapsed_ms, 2),
@@ -196,6 +197,16 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
+    args.output.mkdir(parents=True, exist_ok=True)
+    existing_outputs = [
+        name for name in ("answer_raw.jsonl", "answer_summary.json", "manual_review.csv")
+        if (args.output / name).exists()
+    ]
+    if existing_outputs:
+        raise ConfigurationError(
+            "Output artifacts already exist; choose a new output directory to avoid "
+            f"overwriting evaluation or manual-review data: {existing_outputs}"
+        )
     records = _load_dataset(args.dataset)
     split = records[0]["split"]
     if split == "test" and not args.allow_test_evaluation:
