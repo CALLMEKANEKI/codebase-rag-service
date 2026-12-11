@@ -259,3 +259,31 @@ def test_file_viewer_rejects_range_start_after_eof(tmp_path):
         assert exc.code == "INVALID_RANGE"
     else:
         raise AssertionError("start beyond EOF should be rejected")
+
+
+
+def test_file_viewer_returns_language_for_all_supported_sources(tmp_path):
+    from api.main import _read_snapshot_file
+
+    index_root = tmp_path / "idx_languages"
+    snapshot = index_root / "snapshot"
+    snapshot.mkdir(parents=True)
+    cases = {
+        "app.py": ("python", "value = 1\n"),
+        "app.js": ("javascript", "const value = 1;\n"),
+        "app.ts": ("typescript", "const value: number = 1;\n"),
+        "view.tsx": ("tsx", "export function View() { return <div />; }\n"),
+        "Greeter.java": ("java", "class Greeter {}\n"),
+        "Greeter.cs": ("c_sharp", "class Greeter {}\n"),
+    }
+    manifest_files = []
+    for file_path, (language, content) in cases.items():
+        (snapshot / file_path).write_text(content, encoding="utf-8")
+        manifest_files.append({"path": file_path, "language": language})
+    (index_root / "manifest.json").write_text(
+        json.dumps({"files": manifest_files}), encoding="utf-8"
+    )
+
+    for file_path, (language, _content) in cases.items():
+        result = _read_snapshot_file(index_root, file_path, 1, None)
+        assert result["language"] == language
