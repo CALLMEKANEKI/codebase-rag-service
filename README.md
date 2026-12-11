@@ -6,7 +6,7 @@ development tooling for the planned service.
 
 ## Status
 
-- OpenAPI contract v0.2 is available in `contracts/openapi.yaml`.
+- OpenAPI contract v0.3 is available in `contracts/openapi.yaml`.
 - A Prism mock server is available for local API integration.
 - An embedding benchmark script is available in `scripts/benchmark_embeddings.py`.
 - Multi-language ingestion is implemented for Python, JavaScript, TypeScript/TSX,
@@ -15,9 +15,9 @@ development tooling for the planned service.
   unsupported files are classified for statistics but are not indexed.
 - WP3 baseline is implemented: SentenceTransformer / Fake embedders, SQLite
   embedding cache, local Qdrant vector store, and dense retrieval CLI.
-- WP4 baseline is implemented: provider-backed generation, citation validation, query API,
-  SQLite index registry, serialized background indexing jobs, index status/deletion,
-  and snapshot-backed file viewing.
+- WP4–WP7 API baseline is implemented: provider-backed generation, single- and multi-index
+  query APIs, citation validation, SQLite index registry, serialized background indexing,
+  index status/deletion, snapshot-backed file viewing, and multi-language file metadata.
 
 The source of truth for the API contract is `contracts/openapi.yaml`.
 
@@ -120,7 +120,7 @@ python -m ruff format --check .
 python -m pytest -q
 ```
 
-## Live query API (WP4 baseline)
+## Live query API (multi-language and D40 integration)
 
 Install the core requirements and the selected PyTorch/ML requirements above.
 Configure a local `.env` from `.env.example` with `RAG_API_KEY` and
@@ -175,10 +175,25 @@ The Web service can enable this for requests by setting
 `RAG_QUERY_RERANK=true`; it must send `options: { "mode": "hybrid", "rerank": true }`
 to the RAG query endpoint. The RAG service itself remains opt-in per request.
 
-Current live-service scope is intentionally partial: `GET /v1/health` and
-`POST /v1/query` are implemented. Index creation/status/deletion and snapshot
-file retrieval remain pending; create and index repositories with the CLI.
-The OpenAPI contract remains unchanged.
+`GET /v1/health`, index create/status/delete, snapshot file reads, legacy
+`POST /v1/query`, and additive `POST /v1/query/multi` are implemented. The
+multi-index endpoint is server-to-server: Web Backend resolves trusted READY
+index IDs and sends only the authorized Conversation Scope (1–5 repositories).
+Focus is a soft priority; fallback is restricted to Scope and one final generation
+is used.
+
+`GET /v1/indexes/{id}` returns additive language statistics in `stats`:
+`files_by_language`, `chunked_files_by_language`, `chunks_by_language`,
+`parse_failures`, `failed_by_language`, and up to 20 `failure_samples`. Existing
+`files` and `chunks` fields remain unchanged. An index with at least one successfully
+chunked source file is `ready` even if some files failed parsing; the failure counts
+make that partial result explicit. If every selected source file fails parsing,
+indexing ends with `status=failed` and `error.code=PARSER_ERROR`.
+
+`GET /v1/indexes/{id}/files` returns the language recorded in the immutable
+manifest (Python, JavaScript, TypeScript, TSX, Java, or C#), rather than assuming
+all files are Python. Existing API request/response fields remain backward-compatible;
+the new index statistics are additive and documented in `contracts/openapi.yaml`.
 
 ## Mock server (Prism)
 
