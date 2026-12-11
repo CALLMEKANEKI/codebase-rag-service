@@ -96,7 +96,9 @@ def hit_at_k(
     if k < 1:
         raise ValueError("k must be positive")
     gold = _unique_relevant(relevant)
-    return float(any(is_relevant(item.chunk, gold) for item in _unique_ranked(ranked[:k])))
+    return float(
+        any(is_relevant(item.chunk, gold) for item in _unique_ranked(ranked[:k]))
+    )
 
 
 def recall_at_k(
