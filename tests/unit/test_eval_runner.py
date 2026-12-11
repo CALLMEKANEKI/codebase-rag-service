@@ -71,7 +71,6 @@ def test_aggregate_reports_metrics_for_answerable_questions_only():
     assert result["by_category"]["unanswerable"]["hit_at_5"] is None
 
 
-
 def test_runner_requires_explicit_opt_in_for_test_evaluation(tmp_path, monkeypatch):
     dataset = _write_dataset(tmp_path, monkeypatch, "test")
     record = {
@@ -83,7 +82,7 @@ def test_runner_requires_explicit_opt_in_for_test_evaluation(tmp_path, monkeypat
         "question": "Find a Flask symbol.",
         "relevant": [],
     }
-    dataset.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+    dataset.write_text(json.dumps(record) + "\n", encoding="utf-8")
     args = SimpleNamespace(dataset=dataset, profiles=tmp_path / "profiles.yaml")
 
     with pytest.raises(ValueError, match="Test-set evaluation is locked"):
