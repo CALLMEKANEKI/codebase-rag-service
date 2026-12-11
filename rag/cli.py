@@ -13,7 +13,7 @@ from rag.indexing import IndexingService
 from rag.ingestion.clone import clone_repository, resolve_commit_sha
 from rag.ingestion.filters import FilterLimits, enumerate_source_files
 from rag.ingestion.snapshot import create_snapshot
-from rag.parsing.chunking import CHUNKER_VERSION, chunk_source_bytes
+from rag.parsing.chunking import CHUNKER_VERSION, SourceError, chunk_source_bytes
 from rag.retrieval.bm25 import BM25Index
 from rag.retrieval.dense import DenseRetriever
 from rag.vectorstore.qdrant_store import QdrantVectorStore
@@ -54,28 +54,47 @@ def ingest(args: argparse.Namespace) -> int:
     snapshot_root = index_root / "snapshot"
     chunks = []
     chunked_by_language: dict[str, int] = {}
+    chunks_by_language: dict[str, int] = {}
+    failed_by_language: dict[str, int] = {}
+    failure_samples: list[dict[str, str]] = []
     for relative in report.files:
         metadata = report.file_metadata[relative]
         if metadata.language is None:
             continue
         file_path = snapshot_root / relative
-        file_chunks = chunk_source_bytes(
-            file_path.read_bytes(),
-            index_id=index_id,
-            commit_sha=commit_sha,
-            file_path=relative,
-            strategy=args.strategy,
-            content_kind=metadata.content_kind or "source",
-        )
+        try:
+            file_chunks = chunk_source_bytes(
+                file_path.read_bytes(),
+                index_id=index_id,
+                commit_sha=commit_sha,
+                file_path=relative,
+                strategy=args.strategy,
+                content_kind=metadata.content_kind or "source",
+            )
+        except SourceError:
+            language = metadata.language or "unknown"
+            failed_by_language[language] = failed_by_language.get(language, 0) + 1
+            if len(failure_samples) < 20:
+                failure_samples.append(
+                    {"path": relative, "language": language, "code": "PARSER_ERROR"}
+                )
+            continue
         chunks.extend(file_chunks)
         if file_chunks:
             language = metadata.language or "unknown"
             chunked_by_language[language] = chunked_by_language.get(language, 0) + 1
+            chunks_by_language[language] = (
+                chunks_by_language.get(language, 0) + len(file_chunks)
+            )
         if len(chunks) > MAX_CHUNKS:
             raise ValueError(f"Repository exceeds max_chunks={MAX_CHUNKS}")
 
     report.chunked_by_language = chunked_by_language
     manifest["stats"]["chunked_by_language"] = chunked_by_language
+    manifest["stats"]["chunks_by_language"] = chunks_by_language
+    manifest["stats"]["parse_failures"] = sum(failed_by_language.values())
+    manifest["stats"]["failed_by_language"] = failed_by_language
+    manifest["stats"]["failure_samples"] = failure_samples
     chunks_path = index_root / "chunks.jsonl"
     temporary_chunks = chunks_path.with_suffix(".jsonl.tmp")
     with temporary_chunks.open("w", encoding="utf-8", newline="\n") as stream:
@@ -89,6 +108,8 @@ def ingest(args: argparse.Namespace) -> int:
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    if not chunks and manifest["stats"]["parse_failures"]:
+        raise ValueError("No supported source files could be parsed successfully")
     print(
         json.dumps(
             {
@@ -105,6 +126,10 @@ def ingest(args: argparse.Namespace) -> int:
                 "selected_by_language": report.selected_by_language,
                 "snapshotted_by_language": report.snapshotted_by_language,
                 "chunked_by_language": chunked_by_language,
+                "chunks_by_language": chunks_by_language,
+                "parse_failures": manifest["stats"]["parse_failures"],
+                "failed_by_language": failed_by_language,
+                "failure_samples": failure_samples,
                 "snapshot": str(snapshot_root),
                 "chunks_path": str(chunks_path),
             },
