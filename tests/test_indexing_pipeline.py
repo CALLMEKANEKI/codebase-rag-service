@@ -1,8 +1,8 @@
 import json
 import threading
+from pathlib import Path
 
 import pytest
-from pathlib import Path
 
 from rag.indexing_pipeline import IndexCancelled, ParserFailureError, run_indexing
 from rag.retrieval.bm25 import BM25Retriever
