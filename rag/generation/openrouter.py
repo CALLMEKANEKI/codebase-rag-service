@@ -15,6 +15,37 @@ logger = logging.getLogger(__name__)
 _ERROR_BODY_MAX_CHARS = 1200
 
 
+def _completion_diagnostics(payload: Any) -> str:
+    """Summarize completion metadata without logging generated or reasoning text."""
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    choice = choices[0] if isinstance(choices, list) and choices else {}
+    if not isinstance(choice, dict):
+        choice = {}
+    message = choice.get("message") or {}
+    if not isinstance(message, dict):
+        message = {}
+    usage = payload.get("usage") or {} if isinstance(payload, dict) else {}
+    if not isinstance(usage, dict):
+        usage = {}
+    completion_details = usage.get("completion_tokens_details") or {}
+    if not isinstance(completion_details, dict):
+        completion_details = {}
+    content = message.get("content")
+    content_length = len(content) if isinstance(content, (str, list)) else None
+
+    return (
+        f"finish_reason={choice.get('finish_reason')!r} "
+        f"message_keys={sorted(message.keys())} "
+        f"content_type={type(content).__name__} "
+        f"content_length={content_length!r} "
+        f"reasoning_present={bool(message.get('reasoning') or message.get('reasoning_details'))} "
+        f"reasoning_tokens={completion_details.get('reasoning_tokens')!r} "
+        f"prompt_tokens={usage.get('prompt_tokens')!r} "
+        f"completion_tokens={usage.get('completion_tokens')!r} "
+        f"total_tokens={usage.get('total_tokens')!r}"
+    )
+
+
 def _error_details(
     exc: Exception, response: httpx.Response | None
 ) -> tuple[int | None, str | None, str]:
@@ -140,8 +171,10 @@ class OpenRouterLanguageModel:
                 payload = response.json()
                 content = payload["choices"][0]["message"]["content"]
                 if not isinstance(content, str) or not content.strip():
+                    diagnostics = _completion_diagnostics(payload)
                     raise ValueError(
-                        "OpenRouter returned an empty or non-text response"
+                        "OpenRouter returned an empty or non-text response; "
+                        f"{diagnostics}"
                     )
 
                 usage = payload.get("usage") or {}
