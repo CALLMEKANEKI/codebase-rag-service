@@ -29,9 +29,9 @@ def test_aggregate_reports_metrics_for_answerable_questions_only():
             "category": "symbol_lookup",
             "answerable": True,
             "metrics": {
-                "hit_at_5": 1.0,
-                "recall_at_5": 0.5,
-                "recall_at_10": 1.0,
+                **{f"hit_at_{k}": 1.0 for k in (1, 3, 5, 10)},
+                **{f"recall_at_{k}": 0.5 for k in (1, 3, 5, 10)},
+                **{f"precision_at_{k}": 0.5 for k in (1, 3, 5, 10)},
                 "mrr_at_10": 1.0,
                 "ndcg_at_10": 1.0,
             },
@@ -44,9 +44,9 @@ def test_aggregate_reports_metrics_for_answerable_questions_only():
             "category": "unanswerable",
             "answerable": False,
             "metrics": {
-                "hit_at_5": 0.0,
-                "recall_at_5": 0.0,
-                "recall_at_10": 0.0,
+                **{f"hit_at_{k}": 0.0 for k in (1, 3, 5, 10)},
+                **{f"recall_at_{k}": 0.0 for k in (1, 3, 5, 10)},
+                **{f"precision_at_{k}": 0.0 for k in (1, 3, 5, 10)},
                 "mrr_at_10": 0.0,
                 "ndcg_at_10": 0.0,
             },
@@ -61,12 +61,71 @@ def test_aggregate_reports_metrics_for_answerable_questions_only():
     assert overall["questions"] == 2
     assert overall["answerable_questions"] == 1
     assert overall["unanswerable_questions"] == 1
+    assert overall["hit_at_1"] == 1.0
     assert overall["hit_at_5"] == 1.0
+    assert overall["recall_at_1"] == 0.5
     assert overall["recall_at_5"] == 0.5
+    assert overall["precision_at_5"] == 0.5
     assert overall["retrieval_ms_p50"] == 15.0
     assert result["by_repo"]["pallets/flask"]["questions"] == 2
     assert result["by_category"]["unanswerable"]["hit_at_5"] is None
 
+
+
+def test_runner_requires_explicit_opt_in_for_test_evaluation(tmp_path, monkeypatch):
+    dataset = _write_dataset(tmp_path, monkeypatch, "test")
+    record = {
+        "id": "question-1",
+        "split": "test",
+        "repo": "pallets/flask",
+        "category": "symbol_lookup",
+        "answerable": True,
+        "question": "Find a Flask symbol.",
+        "relevant": [],
+    }
+    dataset.write_text(json.dumps(record) + "\\n", encoding="utf-8")
+    args = SimpleNamespace(dataset=dataset, profiles=tmp_path / "profiles.yaml")
+
+    with pytest.raises(ValueError, match="Test-set evaluation is locked"):
+        runner.run(args)
+
+
+def test_runner_exposes_explicit_test_evaluation_flag():
+    parser = runner.build_parser()
+    args = parser.parse_args(
+        [
+            "--fastapi-root",
+            "fastapi",
+            "--flask-root",
+            "flask",
+            "--allow-test-evaluation",
+        ]
+    )
+
+    assert args.allow_test_evaluation is True
+
+
+def test_metrics_report_all_requested_k_values():
+    ranked = [
+        SimpleNamespace(
+            chunk={"file_path": "a.py", "start_line": 10, "end_line": 20},
+            rank=1,
+        )
+    ]
+    relevant = [{"file_path": "a.py", "start_line": 10, "end_line": 19}]
+
+    metrics = runner._metrics(ranked, relevant)
+
+    assert set(metrics) == {
+        *(f"hit_at_{k}" for k in (1, 3, 5, 10)),
+        *(f"recall_at_{k}" for k in (1, 3, 5, 10)),
+        *(f"precision_at_{k}" for k in (1, 3, 5, 10)),
+        "mrr_at_10",
+        "ndcg_at_10",
+    }
+    assert metrics["hit_at_1"] == 1.0
+    assert metrics["recall_at_1"] == 1.0
+    assert metrics["precision_at_1"] == 1.0
 
 def _write_dataset(tmp_path, monkeypatch, split, *, location=None):
     eval_root = tmp_path / "eval"
@@ -236,6 +295,7 @@ def test_run_summary_records_dataset_split(tmp_path, monkeypatch, split):
     )
 
     args = SimpleNamespace(
+        allow_test_evaluation=True,
         dataset=dataset,
         profiles=tmp_path / "profiles.yaml",
         fastapi_root=None,
