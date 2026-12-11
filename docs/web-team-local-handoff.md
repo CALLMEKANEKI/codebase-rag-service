@@ -179,7 +179,7 @@ The final owner decisions and detailed acceptance matrix are in the [D40 impleme
 - **Owner UX decisions (2026-11-25):** dismissing a repository-ready suggestion persists in browser storage per user + conversation + repository; dismissal never changes Scope. The Chat Header / Scope bar must always show a persistent **+ Add repository** button, even when suggestions are dismissed or Scope is full. It opens the Scope manager; at the 5-repository cap the manager explains the limit and blocks adding a sixth, but the + button remains visible/clickable. See §12 of the consolidated v2 contract.
 - The project owner approved Contract v2 on 2026-11-25; `contracts/openapi.yaml` is aligned to the approved contract on this branch.
 
-The 2026-11-21 E2E report remains a historical baseline, not a D40 acceptance report. The RAG multi-index endpoint has an initial implementation on this branch; unit tests are added but have not been run. Web implementation and D40 acceptance remain pending.
+The 2026-11-21 E2E report remains a historical baseline, not a D40 acceptance report. The RAG multi-index endpoint and deterministic two-repository service-level regression coverage are implemented and have passed CI. WP6 was merged into the multi-language feature stack; WP7 is under review on `feat/api-integration-wp7`. Live Web↔RAG HTTP integration and browser-driven D40 acceptance remain separate Web-team checks.
 
 
 ## 5. Multi-index query (D40 Contract v2)
@@ -230,12 +230,12 @@ The RAG multi-index implementation and deterministic two-repository service-leve
 
 The earlier statements above that the multi-index unit tests had not been run are historical and are superseded by this update.
 
-- RAG branch `work/wp6-retrieval-reranking`, validated commit `d87da955fce3367c22cef1090614752ce3726d9d`.
+- Historical RAG validation branch `work/wp6-retrieval-reranking`, validated commit `d87da955fce3367c22cef1090614752ce3726d9d`; subsequent WP6 regression coverage was merged into the multi-language feature stack through PR #24.
 - CI run [#241](https://github.com/CALLMEKANEKI/codebase-rag-service/actions/runs/46234973123) passed: OpenAPI validation, Ruff lint/format, **181 pytest tests passed (1 warning)**, dataset validation, and pinned Flask ingestion smoke test.
 - A deterministic two-repository API/client fixture now covers overlapping function names, one final generation, repository/index/commit citation provenance, and HTTP 502/504 provider failure/timeout mapping.
 - Contract v2 §4.5 clarifies Web-side snapshot-only `unknown / request_failed` and `unknown / outcome_missing`; RAG does not emit these values.
 
-This does **not** constitute live ingestion/query against two independent hosted repositories, real LLM provider validation, or browser-driven Web↔RAG E2E. No Eval Runner, Test-set evaluation or retrieval benchmark was run. PR #10 remains open/unmerged; no deployment.
+This does **not** constitute live ingestion/query against two independent hosted repositories, real LLM provider validation, or browser-driven Web↔RAG E2E. PR #10 was later merged, but the live and browser acceptance checks remain pending. No deployment is implied. The held-out Test set remains reserved from evaluation in normal CI.
 
 ### D40 two-repository smoke update — 2026-11-29
 
@@ -257,6 +257,6 @@ This is a RAG service integration smoke, not live dense-vector retrieval, real L
 - **Relevance:** 0.45 is not a safe global hard gate. On fixture A/B, a preliminary 0.30 floor retained 93% of labelled relevant chunks and filtered VAT (max 0.277); on Smart-Journaling-System (218 chunks), it retained only 57%. At 0.45 it retained 43% and still admitted irrelevant chunks. No single threshold separates all relevant/irrelevant chunks.
 - **Policy direction:** separate retrieved candidate count, relevance-filtered evidence count, and evidence sufficiency. A non-zero evidence count must not automatically mark Focus sufficient. Consider a low relevance floor only for obvious noise, then a relative/reranker or evidence-assessment step for Focus sufficiency. 0.30 is an experiment, not an approved final constant. Preserve one final fused generation.
 - **Vietnamese vs English:** Smart-Journaling diagnostic was 3/6 vs 5/6 (stub-based answer/citation proxy). The observed weakness was retrieval coverage for some questions, not just threshold rejection. Run paired Vietnamese/English Dev datasets on identical pinned corpora/model/mode/top_k and report Hit@5 by language/category before attributing cause.
-- **No supported source files:** indexing currently supports Python only. A repo with zero supported files/chunks must fail explicitly with index status failed, error.code=INVALID_REPO, and message 'Repository contains no supported source files (.py)', rather than falling through to embedding and INTERNAL_ERROR. Since indexing is asynchronous, this belongs in the index status result after the initial 202 response.
+- **No supported source files / parser failures:** indexing supports Python, JavaScript, TypeScript/TSX, Java, and C#. A repository with zero supported source files fails with `status=failed`, `error.code=INVALID_REPO`. If all selected source files fail parsing, it fails with `error.code=PARSER_ERROR`. If at least one file is successfully chunked, the index remains `ready` and exposes parser-failure counts in `stats`; failed files remain in the snapshot but are excluded from retrieval.
 - **503:** the OpenAPI example now includes repository_id, index_id, nullable commit_sha, outcome, reason, evidence_count, and latency_ms per repository outcome. Web must continue hiding index_id from browser DTOs.
 - **Cold start:** first query after RAG restart was observed to take about 8 seconds longer. Model/embedding warm-up is plausible but unverified; record as an observation, not a fixed guarantee.
