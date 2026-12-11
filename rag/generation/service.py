@@ -44,6 +44,8 @@ class QueryService:
                 }
                 if debug
                 else None,
+                raw_answer=None,
+                context_sources=[],
             )
 
         generated = self.language_model.generate(
