@@ -15,7 +15,7 @@ from rag.ingestion.filters import (
     enumerate_source_files,
 )
 from rag.ingestion.snapshot import create_snapshot
-from rag.parsing.chunking import chunk_python_bytes
+from rag.parsing.chunking import chunk_source_bytes
 from rag.parsing.python_ast import decode_source, symbols_for_source
 from rag.retrieval.bm25 import BM25Index
 from rag.vectorstore.base import VectorStore
@@ -81,18 +81,20 @@ def run_indexing(
                 for position, relative in enumerate(report.files, start=1):
                     check_cancelled()
                     metadata = report.file_metadata[relative]
-                    if metadata.language == "python":
+                    if metadata.language is not None:
                         path = index_root / "snapshot" / relative
                         source_bytes = path.read_bytes()
-                        source_text = decode_source(source_bytes, relative)
-                        symbol_docs = {
-                            item["qualname"]: item["doc_first_line"]
-                            for item in symbols_for_source(
-                                source_text, repo="", file_path=relative
-                            )
-                            if item.get("doc_first_line")
-                        }
-                        file_chunks = chunk_python_bytes(
+                        symbol_docs = {}
+                        if metadata.language == "python":
+                            source_text = decode_source(source_bytes, relative)
+                            symbol_docs = {
+                                item["qualname"]: item["doc_first_line"]
+                                for item in symbols_for_source(
+                                    source_text, repo="", file_path=relative
+                                )
+                                if item.get("doc_first_line")
+                            }
+                        file_chunks = chunk_source_bytes(
                             source_bytes,
                             index_id=index_id,
                             commit_sha=commit_sha,
@@ -103,15 +105,21 @@ def run_indexing(
                         chunk_records = [
                             {
                                 **parsed_chunk.to_dict(),
-                                "doc_first_line": symbol_docs.get(
-                                    parsed_chunk.qualname
+                                **(
+                                    {
+                                        "doc_first_line": symbol_docs[
+                                            parsed_chunk.qualname
+                                        ]
+                                    }
+                                    if parsed_chunk.qualname in symbol_docs
+                                    else {}
                                 ),
                             }
                             for parsed_chunk in file_chunks
                         ]
                         chunks.extend(chunk_records)
                         if chunk_records:
-                            language = metadata.language or "unknown"
+                            language = metadata.language
                             chunked_by_language[language] = (
                                 chunked_by_language.get(language, 0) + 1
                             )
@@ -132,7 +140,7 @@ def run_indexing(
             )
             if not chunks:
                 raise UnsupportedRepositoryError(
-                    "Repository contains no indexable Python chunks"
+                    "Repository contains no indexable source chunks"
                 )
             check_cancelled()
             update_status(status="embedding", stage="embedding")

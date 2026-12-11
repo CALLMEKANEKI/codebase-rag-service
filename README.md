@@ -9,8 +9,10 @@ development tooling for the planned service.
 - OpenAPI contract v0.2 is available in `contracts/openapi.yaml`.
 - A Prism mock server is available for local API integration.
 - An embedding benchmark script is available in `scripts/benchmark_embeddings.py`.
-- WP2 baseline is implemented: public GitHub clone/snapshot, Python source filtering,
-  shared AST parsing, code-aware chunking, and a local ingestion CLI.
+- Multi-language ingestion is implemented for Python, JavaScript, TypeScript/TSX,
+  Java, and C#: safe source filtering/snapshotting, parser-registry dispatch,
+  unified code chunking, and a local ingestion CLI. Markdown documentation and
+  unsupported files are classified for statistics but are not indexed.
 - WP3 baseline is implemented: SentenceTransformer / Fake embedders, SQLite
   embedding cache, local Qdrant vector store, and dense retrieval CLI.
 - WP4 baseline is implemented: provider-backed generation, citation validation, query API,
@@ -79,8 +81,9 @@ python -m rag.cli ingest --repo-url https://github.com/pallets/flask --ref d086d
 
 The command writes a source snapshot and \`manifest.json\` under
 \`storage/indexes/<index_id>/\`, plus \`chunks.jsonl\` containing code-aware chunks.
-The current baseline indexes Python files only and applies the configured file,
-size, sensitive-name, and directory exclusions.
+The current baseline indexes supported Python, JavaScript, TypeScript/TSX, Java,
+and C# source/test files and applies the configured file, size, sensitive-name,
+and directory exclusions. Markdown documentation is not indexed.
 
 ### 2. Embed chunks and write to local Qdrant
 

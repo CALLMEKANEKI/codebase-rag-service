@@ -74,9 +74,20 @@ failed parse result with a syntax diagnostic. The legacy
 6. Update this language table and add a pinned grammar dependency when one is
    required.
 
-## Ingestion boundary
+## Unified chunking and ingestion boundary
 
-`CodeChunk` carries the `content_kind` contract and defaults it to `source`.
-The parser/chunker accepts an explicit value but does not classify paths.
-Current repository enumeration and indexing remain Python-only; the parser
-registry is not yet wired into multi-language ingestion.
+`CodeChunk` is the shared output contract for all registered source languages.
+It carries `content_kind`, source path, normalized symbol metadata, inclusive
+line ranges, source text, content hash, and a deterministic chunk ID.
+
+Python retains its AST-aware chunking behavior for backward compatibility.
+JavaScript, TypeScript/TSX, Java, and C# use normalized `ParsedSymbol` records
+from the parser registry. Both paths share the same 60-line window, 10-line
+overlap, chunk metadata, and stable identity scheme. Files without declarations
+fall back to file-level windows; unsupported or failed parses do not silently
+fall back to another language parser.
+
+The ingestion CLI and live indexing pipeline use the same chunking entry point.
+They snapshot and chunk supported source/test files for all registered
+languages. Markdown documentation and unsupported files remain classified
+for statistics only; they are not snapshotted or indexed in this phase.

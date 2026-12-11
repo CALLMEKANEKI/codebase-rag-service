@@ -679,7 +679,10 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
         "python": 1,
         "typescript": 1,
     }
-    assert manifest["stats"]["chunked_by_language"] == {"python": 1}
+    assert manifest["stats"]["chunked_by_language"] == {
+        "python": 1,
+        "typescript": 1,
+    }
     cli_output = json.loads(capsys.readouterr().out)
     assert (
         cli_output["selected_by_language"] == manifest["stats"]["selected_by_language"]
@@ -693,5 +696,7 @@ def test_local_ingest_cli_writes_snapshot_manifest_and_chunks(tmp_path, capsys):
     assert (output / "snapshot" / "module.ts").is_file()
     assert not (output / "snapshot" / "README.md").exists()
     assert manifest["commit_sha"] == chunks[0]["commit_sha"]
-    normalized_text = chunks[0]["text"].replace("\r\n", "\n").replace("\r", "\n")
+    python_chunks = [chunk for chunk in chunks if chunk["file_path"] == "src/app.py"]
+    assert python_chunks
+    normalized_text = python_chunks[0]["text"].replace("\r\n", "\n").replace("\r", "\n")
     assert normalized_text == "def answer():\n    return 42\n"

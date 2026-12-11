@@ -129,7 +129,10 @@ def test_indexing_pipeline_snapshots_mixed_languages_and_chunks_python_only(
         "python": 2,
         "typescript": 1,
     }
-    assert manifest["stats"]["chunked_by_language"] == {"python": 2}
+    assert manifest["stats"]["chunked_by_language"] == {
+        "python": 2,
+        "typescript": 1,
+    }
     assert manifest["stats"]["skipped_by_language"] == {
         "documentation": 1,
         "unknown": 1,
@@ -140,7 +143,7 @@ def test_indexing_pipeline_snapshots_mixed_languages_and_chunks_python_only(
     assert (index_root / "snapshot" / "module.ts").is_file()
     assert not (index_root / "snapshot" / "README.md").exists()
     assert {chunk["content_kind"] for chunk in chunks} == {"source", "test"}
-    assert all(chunk["file_path"].endswith(".py") for chunk in chunks)
+    assert {Path(chunk["file_path"]).suffix for chunk in chunks} == {".py", ".ts"}
     assert len(store.points) == len(chunks)
 
 
@@ -171,9 +174,7 @@ def test_indexing_pipeline_stops_when_cancelled_after_clone(tmp_path, monkeypatc
         raise AssertionError("cancelled job should stop before parsing")
 
 
-def test_indexing_pipeline_rejects_repository_without_python_chunks(
-    tmp_path, monkeypatch
-):
+def test_indexing_pipeline_accepts_javascript_only_repository(tmp_path, monkeypatch):
     def fake_clone(repo_url, destination, ref=None):
         destination = Path(destination)
         destination.mkdir(parents=True)
@@ -183,33 +184,35 @@ def test_indexing_pipeline_rejects_repository_without_python_chunks(
         )
         (destination / "src").mkdir()
         (destination / "src" / "index.ts").write_text(
-            "export const answer = 42;",
+            "export const answer = 42;\n",
             encoding="utf-8",
         )
         return "d" * 40
 
     monkeypatch.setattr("rag.indexing_pipeline.clone_repository", fake_clone)
     statuses = []
+    store = FakeStore()
+    index_root = tmp_path / "idx_js_only"
 
-    try:
-        run_indexing(
-            index_id="idx_js_only",
-            repo_url="https://github.com/example/js-only",
-            ref="main",
-            index_root=tmp_path / "idx_js_only",
-            embedder=FakeEmbedder(),
-            store=FakeStore(),
-            update_status=lambda **values: statuses.append(values),
-            cancelled=threading.Event(),
-        )
-    except ValueError as exc:
-        assert str(exc) == "Repository contains no indexable Python chunks"
-    else:
-        raise AssertionError("repository without supported files must be rejected")
+    run_indexing(
+        index_id="idx_js_only",
+        repo_url="https://github.com/example/js-only",
+        ref="main",
+        index_root=index_root,
+        embedder=FakeEmbedder(),
+        store=store,
+        update_status=lambda **values: statuses.append(values),
+        cancelled=threading.Event(),
+    )
 
-    assert statuses[-1] == {
-        "status": "failed",
-        "stage": "parsing",
-        "error_code": "INVALID_REPO",
-        "error_message": "Repository contains no indexable Python chunks",
-    }
+    manifest = json.loads((index_root / "manifest.json").read_text(encoding="utf-8"))
+    chunks = [
+        json.loads(line)
+        for line in (index_root / "chunks.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert manifest["stats"]["chunked_by_language"] == {"typescript": 1}
+    assert chunks and all(item["file_path"] == "src/index.ts" for item in chunks)
+    assert len(store.points) == len(chunks)
+    assert statuses[-1]["status"] == "ready"
