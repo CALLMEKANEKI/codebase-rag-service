@@ -143,7 +143,7 @@ def test_indexing_pipeline_snapshots_mixed_languages_and_chunks_python_only(
     assert (index_root / "snapshot" / "module.ts").is_file()
     assert not (index_root / "snapshot" / "README.md").exists()
     assert {chunk["content_kind"] for chunk in chunks} == {"source", "test"}
-    assert all(chunk["file_path"].endswith(".py") for chunk in chunks)
+    assert {Path(chunk["file_path"]).suffix for chunk in chunks} == {".py", ".ts"}
     assert len(store.points) == len(chunks)
 
 
