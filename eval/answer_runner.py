@@ -511,6 +511,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         try:
             from dotenv import load_dotenv
+
             load_dotenv()
         except ImportError:
             pass
