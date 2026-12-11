@@ -84,14 +84,9 @@ def _percentile(values: list[float], percentile: float) -> float | None:
 
 
 def _metrics(ranked: list, relevant: list[dict[str, Any]]) -> dict[str, float]:
-    metrics = {
-        f"hit_at_{k}": hit_at_k(ranked, relevant, k) for k in (1, 3, 5, 10)
-    }
+    metrics = {f"hit_at_{k}": hit_at_k(ranked, relevant, k) for k in (1, 3, 5, 10)}
     metrics.update(
-        {
-            f"recall_at_{k}": recall_at_k(ranked, relevant, k)
-            for k in (1, 3, 5, 10)
-        }
+        {f"recall_at_{k}": recall_at_k(ranked, relevant, k) for k in (1, 3, 5, 10)}
     )
     metrics.update(
         {
@@ -288,7 +283,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         chunker_version=CHUNKER_VERSION,
         header_enabled=args.header_enabled,
     )
-    cache_bytes_before_indexing = cache_path.stat().st_size if cache_path.exists() else 0
+    cache_bytes_before_indexing = (
+        cache_path.stat().st_size if cache_path.exists() else 0
+    )
     embedder = CachedEmbedder(embedder_base, cache)
     store = QdrantVectorStore(path=qdrant_path)
     reranker_model = args.reranker_model
