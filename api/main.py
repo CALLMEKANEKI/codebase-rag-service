@@ -280,11 +280,7 @@ def _read_snapshot_file(
         raise APIError(404, "INDEX_NOT_FOUND", "Index not found") from exc
     normalized = relative.as_posix()
     file_entry = next(
-        (
-            item
-            for item in manifest.get("files", [])
-            if item.get("path") == normalized
-        ),
+        (item for item in manifest.get("files", []) if item.get("path") == normalized),
         None,
     )
     if file_entry is None:
@@ -473,9 +469,7 @@ def create_app(
             )
         response = request.app.state.registry.to_api(row)
         if row["status"] == "ready":
-            index_root = (
-                Path(request.app.state.settings.index_storage_path) / index_id
-            )
+            index_root = Path(request.app.state.settings.index_storage_path) / index_id
             try:
                 manifest = json.loads(
                     (index_root / "manifest.json").read_text(encoding="utf-8")
