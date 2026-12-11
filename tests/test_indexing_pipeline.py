@@ -208,7 +208,9 @@ def test_indexing_pipeline_accepts_javascript_only_repository(tmp_path, monkeypa
     manifest = json.loads((index_root / "manifest.json").read_text(encoding="utf-8"))
     chunks = [
         json.loads(line)
-        for line in (index_root / "chunks.jsonl").read_text(encoding="utf-8").splitlines()
+        for line in (index_root / "chunks.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
     ]
     assert manifest["stats"]["chunked_by_language"] == {"typescript": 1}
     assert chunks and all(item["file_path"] == "src/index.ts" for item in chunks)
