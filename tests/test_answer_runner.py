@@ -1,11 +1,16 @@
 import pytest
 
 from eval.answer_runner import _primary_chunks
-from rag.retrieval.dense import RetrievedChunk
 from eval.tools.corpus import ConfigurationError
+from rag.retrieval.dense import RetrievedChunk
 
 
-def make_chunk(chunk_id: str, start: int, end: int, file_path: str = "fastapi/dependencies/utils.py"):
+def make_chunk(
+    chunk_id: str,
+    start: int,
+    end: int,
+    file_path: str = "fastapi/dependencies/utils.py",
+):
     return {
         "chunk_id": chunk_id,
         "file_path": file_path,
