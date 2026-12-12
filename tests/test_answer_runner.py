@@ -2,7 +2,7 @@ import pytest
 
 from eval.answer_runner import _primary_chunks
 from rag.retrieval.dense import RetrievedChunk
-from rag.retrieval.openrouter_reranker import ConfigurationError
+from eval.tools.corpus import ConfigurationError
 
 
 def make_chunk(chunk_id: str, start: int, end: int, file_path: str = "fastapi/dependencies/utils.py"):
