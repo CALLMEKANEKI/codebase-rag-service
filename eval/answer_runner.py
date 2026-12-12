@@ -90,29 +90,47 @@ def _primary_chunks(
     selected_ids: set[str] = set()
     for gt in primary:
         gt_start, gt_end = int(gt["start_line"]), int(gt["end_line"])
-        gt_length = gt_end - gt_start + 1
-        matches: list[tuple[float, int, dict[str, Any]]] = []
+        matches: list[tuple[int, int, dict[str, Any]]] = []
         for chunk in chunks:
             if chunk.get("file_path") != gt["file_path"]:
                 continue
             start = int(chunk.get("start_line") or 1)
             end = int(chunk.get("end_line") or start)
-            overlap = max(0, min(end, gt_end) - max(start, gt_start) + 1)
-            coverage = overlap / gt_length
-            if coverage >= 0.5:
-                matches.append((coverage, -(end - start + 1), chunk))
-        if not matches:
+            if min(end, gt_end) >= max(start, gt_start):
+                matches.append((max(start, gt_start), min(end, gt_end), chunk))
+
+        # Measure coverage over the union of matching line ranges. A long
+        # ground-truth span may require several smaller, overlapping chunks.
+        intervals = sorted((start, end) for start, end, _ in matches)
+        covered = 0
+        merged_start: int | None = None
+        merged_end: int | None = None
+        for start, end in intervals:
+            if merged_start is None:
+                merged_start, merged_end = start, end
+            elif start <= merged_end + 1:
+                merged_end = max(merged_end, end)
+            else:
+                covered += merged_end - merged_start + 1
+                merged_start, merged_end = start, end
+        if merged_start is not None and merged_end is not None:
+            covered += merged_end - merged_start + 1
+
+        gt_length = gt_end - gt_start + 1
+        if covered / gt_length < 0.5:
             raise ConfigurationError(
                 "Oracle context could not match primary ground truth: "
                 f"{gt['file_path']}:{gt_start}-{gt_end}"
             )
-        best = max(
-            matches, key=lambda item: (item[0], item[1], str(item[2].get("chunk_id")))
-        )[2]
-        chunk_id = str(best.get("chunk_id") or "")
-        if chunk_id not in selected_ids:
-            selected_ids.add(chunk_id)
-            selected.append(RetrievedChunk(best, 1.0, len(selected) + 1))
+
+        # Keep every intersecting chunk in source order so the oracle context
+        # can represent the complete primary span rather than one fragment.
+        matches.sort(key=lambda item: (item[0], item[1], str(item[2].get("chunk_id"))))
+        for _, _, chunk in matches:
+            chunk_id = str(chunk.get("chunk_id") or "")
+            if chunk_id not in selected_ids:
+                selected_ids.add(chunk_id)
+                selected.append(RetrievedChunk(chunk, 1.0, len(selected) + 1))
     return selected
 
 
