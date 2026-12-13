@@ -326,6 +326,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         bm25,
         rrf_k=int(retrieval_meta.get("rrf_k", 60)),
         capture_trace=args.retrieval_trace,
+        source_balanced_reservation=args.source_balanced_reservation,
     )
 
     if args.reranker_provider == "openrouter":
@@ -455,6 +456,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 "top_k": args.top_k,
                 "candidate_multiplier": args.candidate_multiplier,
                 "max_candidates": args.max_candidates,
+                "source_balanced_reservation": args.source_balanced_reservation,
                 "oracle_enabled": args.oracle,
                 "python": platform.python_version(),
                 "platform": platform.platform(),
@@ -546,6 +548,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--reranker-device", default="auto")
     parser.add_argument("--candidate-multiplier", type=int, default=4)
     parser.add_argument("--max-candidates", type=int, default=50)
+    parser.add_argument(
+        "--source-balanced-reservation",
+        type=int,
+        default=0,
+        help=(
+            "Reserve this many source-exclusive candidates from each retriever "
+            "before filling the remaining hybrid pool by RRF. 0 keeps standard RRF."
+        ),
+    )
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--question-id", action="append", default=[])
@@ -583,6 +594,8 @@ def main(argv: list[str] | None = None) -> int:
             args.top_k < 1
             or args.candidate_multiplier < 1
             or args.max_candidates < 1
+            or args.source_balanced_reservation < 0
+            or args.source_balanced_reservation * 2 > args.max_candidates
             or args.limit is not None
             and args.limit < 1
             or args.embedding_timeout <= 0
