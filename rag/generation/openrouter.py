@@ -191,6 +191,13 @@ class OpenRouterLanguageModel:
                 actual_model = payload.get("model") or model
                 provider = payload.get("provider") or "unknown"
                 finish_reason = choice.get("finish_reason")
+                output_tokens = usage.get("completion_tokens")
+                if (
+                    finish_reason is None
+                    and isinstance(output_tokens, int)
+                    and output_tokens >= self.max_output_tokens
+                ):
+                    finish_reason = "length"
                 logger.info(
                     "OpenRouter generation succeeded model=%s provider=%s "
                     "fallback=%s/%s finish_reason=%s %s",
@@ -204,7 +211,7 @@ class OpenRouterLanguageModel:
                 return GenerationResult(
                     text=content.strip(),
                     input_tokens=usage.get("prompt_tokens"),
-                    output_tokens=usage.get("completion_tokens"),
+                    output_tokens=output_tokens,
                     finish_reason=(
                         str(finish_reason) if finish_reason is not None else None
                     ),
