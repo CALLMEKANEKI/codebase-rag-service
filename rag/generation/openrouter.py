@@ -205,7 +205,9 @@ class OpenRouterLanguageModel:
                     text=content.strip(),
                     input_tokens=usage.get("prompt_tokens"),
                     output_tokens=usage.get("completion_tokens"),
-                    finish_reason=str(finish_reason) if finish_reason is not None else None,
+                    finish_reason=(
+                        str(finish_reason) if finish_reason is not None else None
+                    ),
                 )
             except (TimeoutError, httpx.TimeoutException) as exc:
                 last_error = exc
