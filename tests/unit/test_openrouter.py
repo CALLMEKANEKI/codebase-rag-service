@@ -37,7 +37,10 @@ def test_openrouter_tries_models_in_order_until_one_succeeds(monkeypatch):
                 {
                     "model": "second/model:free",
                     "choices": [
-                        {"message": {"content": "FastAPI is the app class [1]."}, "finish_reason": "stop"}
+                        {
+                            "message": {"content": "FastAPI is the app class [1]."},
+                            "finish_reason": "stop",
+                        }
                     ],
                     "usage": {"prompt_tokens": 22, "completion_tokens": 8},
                 }
@@ -240,9 +243,9 @@ def test_openrouter_fallbacks_share_one_total_timeout_budget(monkeypatch):
     assert timeouts[0] == pytest.approx(60.0)
     assert timeouts[1] == pytest.approx(1.0)
 
-
-
-def test_openrouter_uses_configured_output_budget_and_reports_length_finish(monkeypatch):
+def test_openrouter_uses_configured_output_budget_and_reports_length_finish(
+    monkeypatch,
+):
     requests = []
 
     class FakeClient:
