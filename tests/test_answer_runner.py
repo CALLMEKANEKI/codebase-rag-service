@@ -112,3 +112,21 @@ def test_oracle_preserves_primary_ground_truth_order_and_deduplicates_chunks():
     result = _primary_chunks(chunks, relevant)
 
     assert [item.chunk["chunk_id"] for item in result] == ["shared", "later"]
+
+
+def test_runner_exposes_opt_in_retrieval_trace_flag():
+    from eval.answer_runner import build_parser
+
+    args = build_parser().parse_args(
+        [
+            "--fastapi-root",
+            "fastapi",
+            "--flask-root",
+            "flask",
+            "--retrieval-output",
+            "retrieval",
+            "--retrieval-trace",
+        ]
+    )
+
+    assert args.retrieval_trace is True
