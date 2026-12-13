@@ -244,10 +244,11 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     args.output.mkdir(parents=True, exist_ok=True)
+    expected_outputs = ["answer_raw.jsonl", "answer_summary.json", "manual_review.csv"]
+    if args.retrieval_trace:
+        expected_outputs.append("retrieval_trace.jsonl")
     existing_outputs = [
-        name
-        for name in ("answer_raw.jsonl", "answer_summary.json", "manual_review.csv")
-        if (args.output / name).exists()
+        name for name in expected_outputs if (args.output / name).exists()
     ]
     if existing_outputs:
         raise ConfigurationError(
@@ -320,7 +321,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     store = QdrantVectorStore(path=retrieval_root / "qdrant")
     dense = DenseRetriever(embedder, store)
     bm25 = BM25Retriever(retrieval_root / "indexes")
-    hybrid = HybridRetriever(dense, bm25, rrf_k=int(retrieval_meta.get("rrf_k", 60)))
+    hybrid = HybridRetriever(
+        dense,
+        bm25,
+        rrf_k=int(retrieval_meta.get("rrf_k", 60)),
+        capture_trace=args.retrieval_trace,
+    )
 
     if args.reranker_provider == "openrouter":
         if not settings.openrouter_api_key:
@@ -342,6 +348,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         reranker,
         candidate_multiplier=args.candidate_multiplier,
         max_candidates=args.max_candidates,
+        capture_trace=args.retrieval_trace,
     )
     language_model = build_language_model(settings)
     normal_service = QueryService(retriever, language_model)
@@ -358,6 +365,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         args.output.mkdir(parents=True, exist_ok=True)
         raw_path = args.output / "answer_raw.jsonl"
         rows: list[dict[str, Any]] = []
+        retrieval_trace_rows: list[dict[str, Any]] = []
         with raw_path.open("w", encoding="utf-8", newline="\n") as stream:
             for number, record in enumerate(records, start=1):
                 repo_id = record["repo"]
@@ -380,6 +388,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 stream.write(json.dumps(normal_row, ensure_ascii=False) + "\n")
                 stream.flush()
                 rows.append(normal_row)
+                if args.retrieval_trace:
+                    retrieval_trace_rows.append(
+                        {
+                            "question_id": record["id"],
+                            "query": record["question"],
+                            "trace": retriever.last_trace,
+                        }
+                    )
 
                 if args.oracle and record["answerable"]:
                     oracle_chunks = _primary_chunks(
@@ -404,6 +420,17 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     stream.write(json.dumps(oracle_row, ensure_ascii=False) + "\n")
                     stream.flush()
                     rows.append(oracle_row)
+
+        trace_path = None
+        if args.retrieval_trace:
+            trace_path = args.output / "retrieval_trace.jsonl"
+            trace_path.write_text(
+                "".join(
+                    json.dumps(row, ensure_ascii=False) + "\n"
+                    for row in retrieval_trace_rows
+                ),
+                encoding="utf-8",
+            )
 
         summary = {
             "metadata": {
@@ -447,6 +474,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             },
             "raw_results": str(raw_path),
             "manual_review_template": str(args.output / "manual_review.csv"),
+            "retrieval_trace": str(trace_path) if trace_path else None,
         }
         (args.output / "answer_summary.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -521,6 +549,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--question-id", action="append", default=[])
+    parser.add_argument(
+        "--retrieval-trace",
+        action="store_true",
+        help="Write dense, BM25, hybrid candidate and reranker-stage diagnostics.",
+    )
     parser.add_argument(
         "--smoke",
         action="store_true",
