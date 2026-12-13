@@ -88,10 +88,17 @@ class GeminiLanguageModel:
             raw_reason = getattr(candidates[0], "finish_reason", None)
             if raw_reason is not None:
                 finish_reason = getattr(raw_reason, "name", str(raw_reason))
+        output_tokens = getattr(usage, "candidates_token_count", None)
+        if (
+            finish_reason is None
+            and isinstance(output_tokens, int)
+            and output_tokens >= self.max_output_tokens
+        ):
+            finish_reason = "MAX_TOKENS"
         return GenerationResult(
             text=(response.text or "").strip(),
             input_tokens=getattr(usage, "prompt_token_count", None),
-            output_tokens=getattr(usage, "candidates_token_count", None),
+            output_tokens=output_tokens,
             finish_reason=finish_reason,
         )
 
