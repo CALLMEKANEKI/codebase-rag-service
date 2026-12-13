@@ -99,8 +99,6 @@ def _primary_chunks(
             if min(end, gt_end) >= max(start, gt_start):
                 matches.append((max(start, gt_start), min(end, gt_end), chunk))
 
-        # Measure coverage over the union of matching line ranges. A long
-        # ground-truth span may require several smaller, overlapping chunks.
         intervals = sorted((start, end) for start, end, _ in matches)
         covered = 0
         merged_start: int | None = None
@@ -123,8 +121,6 @@ def _primary_chunks(
                 f"{gt['file_path']}:{gt_start}-{gt_end}"
             )
 
-        # Keep every intersecting chunk in source order so the oracle context
-        # can represent the complete primary span rather than one fragment.
         matches.sort(key=lambda item: (item[0], item[1], str(item[2].get("chunk_id"))))
         for _, _, chunk in matches:
             chunk_id = str(chunk.get("chunk_id") or "")
@@ -178,6 +174,8 @@ def _record(
         "raw_answer": raw,
         "answer": result.answer,
         "refusal_detected": _is_refusal(result.answer, raw),
+        "generation_finish_reason": result.finish_reason,
+        "generation_truncated": result.generation_truncated,
         "citations": result.citations,
         "context_sources": sources,
         "context_chars": sum(len(source.get("snippet") or "") for source in sources),
@@ -207,6 +205,15 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "questions": len(rows),
         "answerable_questions": len(answerable),
         "unanswerable_questions": len(unanswerable),
+        "generation_truncated_questions": sum(
+            row["generation_truncated"] for row in rows
+        ),
+        "generation_finish_reasons": {
+            reason: sum(row["generation_finish_reason"] == reason for row in rows)
+            for reason in sorted(
+                {row["generation_finish_reason"] for row in rows if row["generation_finish_reason"]}
+            )
+        },
         "answerable_refusal_rate": (
             sum(row["refusal_detected"] for row in answerable) / len(answerable)
             if answerable
@@ -305,7 +312,6 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         chunker_version=CHUNKER_VERSION,
         header_enabled=bool(retrieval_meta.get("header_enabled", False)),
     )
-    embedder = CachedEmbedder(embedder_base, cache)
     store = QdrantVectorStore(path=retrieval_root / "qdrant")
     dense = DenseRetriever(embedder, store)
     bm25 = BM25Retriever(retrieval_root / "indexes")
@@ -413,6 +419,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     if settings.llm_provider == "gemini"
                     else settings.openrouter_model_list
                 ),
+                "llm_max_output_tokens": settings.llm_max_output_tokens,
                 "top_k": args.top_k,
                 "candidate_multiplier": args.candidate_multiplier,
                 "max_candidates": args.max_candidates,
@@ -425,6 +432,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     "key_point_coverage": "manual review only",
                     "hallucination": "manual binary flag only",
                     "refusal": "heuristic flag for review, not final correctness judgment",
+                    "truncated_generation": "finish reasons indicating output-token limit are marked incomplete and citations are suppressed",
                 },
             },
             "results": {
@@ -553,5 +561,5 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+if __functions_dummy__:
+    pass
