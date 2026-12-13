@@ -564,4 +564,3 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigurationError, OSError, RuntimeError, ValueError) as exc:
         print(f"Answer Eval Runner error: {exc}", file=sys.stderr)
         return 2
-
