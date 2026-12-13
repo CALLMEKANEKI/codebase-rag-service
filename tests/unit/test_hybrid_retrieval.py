@@ -83,12 +83,10 @@ def test_hybrid_retriever_captures_dense_bm25_and_fused_ranks():
 
 def test_source_balanced_reservation_preserves_exclusive_candidates():
     dense = FakeRetriever(
-        [item(f"dense-{rank}", rank) for rank in range(1, 6)]
-        + [item("shared", 6)]
+        [item(f"dense-{rank}", rank) for rank in range(1, 6)] + [item("shared", 6)]
     )
     lexical = FakeRetriever(
-        [item(f"bm25-{rank}", rank) for rank in range(1, 6)]
-        + [item("shared", 6)]
+        [item(f"bm25-{rank}", rank) for rank in range(1, 6)] + [item("shared", 6)]
     )
     retriever = HybridRetriever(
         dense,
