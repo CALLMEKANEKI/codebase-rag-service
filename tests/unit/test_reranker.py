@@ -145,6 +145,4 @@ def test_reranking_retriever_captures_candidate_pool_and_final_order():
         "first",
         "second",
     ]
-    assert [item["chunk_id"] for item in retriever.last_trace["reranked"]] == [
-        "second"
-    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["reranked"]] == ["second"]
