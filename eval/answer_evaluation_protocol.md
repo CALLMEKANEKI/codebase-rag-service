@@ -4,7 +4,7 @@
 
 The answer evaluation runner reuses the persistent WP8.2 retrieval index and the same embedding model. It runs Hybrid + Reranking, then invokes the configured LLM adapter. It does not change the public API response contract, production defaults, or local .env file.
 
-The runner stores raw model text, the validated answer, citation metadata, and the exact source snippets supplied to the model in evaluation artifacts only.
+The runner stores raw model text, the validated answer, citation metadata, exact source snippets, generation finish reason, truncation status, usage and latency in evaluation artifacts only. The configured generation output budget defaults to 6,000 tokens (`LLM_MAX_OUTPUT_TOKENS`) for both supported providers; it can be overridden in `.env`.
 
 ## Preconditions
 
@@ -31,13 +31,13 @@ python -m eval.answer_runner `
   --reranker-model voyageai/rerank-3-lite `
   --smoke
 
-Inspect raw and validated answers, refusal behavior, citation IDs, selected source snippets, usage and latency. Do not use Test for smoke testing or tuning.
+Inspect raw and validated answers, refusal behavior, citation IDs, selected source snippets, usage, latency, `generation_finish_reason` and `generation_truncated`. A provider finish reason of `length` / `MAX_TOKENS` marks the answer incomplete; the service suppresses citations and returns a fail-closed no-evidence answer rather than treating a partial completion as valid. Do not use Test for smoke testing or tuning.
 
 ## B — Full Dev Answer Evaluation
 
 Remove --smoke to run the complete Dev split. The runner creates:
 
-- answer_raw.jsonl: per-question raw answer, validated answer, citations, exact context sources, usage, latency, and automatic citation-validity data.
+- answer_raw.jsonl: per-question raw answer, validated answer, citations, exact context sources, usage, latency, finish reason, truncation flag, and automatic citation-validity data.
 - answer_summary.json: aggregate refusal, citation-validity and latency summaries, plus run metadata.
 - manual_review.csv: scoring template for key-point coverage, citation support, hallucination and refusal correctness.
 
