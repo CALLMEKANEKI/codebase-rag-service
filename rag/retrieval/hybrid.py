@@ -139,9 +139,8 @@ class HybridRetriever:
             reserved: list[dict] = []
             dense_index = 0
             lexical_index = 0
-            while (
-                len(reserved) < 2 * self.source_balanced_reservation
-                and (dense_index < len(dense_only) or lexical_index < len(lexical_only))
+            while len(reserved) < 2 * self.source_balanced_reservation and (
+                dense_index < len(dense_only) or lexical_index < len(lexical_only)
             ):
                 if dense_index < len(dense_only):
                     result = dense_only[dense_index]
@@ -150,9 +149,10 @@ class HybridRetriever:
                     reserved.append(fused[key])
                     selected_ids.add(key)
                     selected_dense += 1
-                if (
-                    len(reserved) < 2 * self.source_balanced_reservation
-                    and lexical_index < len(lexical_only)
+                if len(
+                    reserved
+                ) < 2 * self.source_balanced_reservation and lexical_index < len(
+                    lexical_only
                 ):
                     result = lexical_only[lexical_index]
                     lexical_index += 1
