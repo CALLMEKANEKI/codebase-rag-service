@@ -312,6 +312,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         chunker_version=CHUNKER_VERSION,
         header_enabled=bool(retrieval_meta.get("header_enabled", False)),
     )
+    embedder = CachedEmbedder(embedder_base, cache)
     store = QdrantVectorStore(path=retrieval_root / "qdrant")
     dense = DenseRetriever(embedder, store)
     bm25 = BM25Retriever(retrieval_root / "indexes")
@@ -560,6 +561,3 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Answer Eval Runner error: {exc}", file=sys.stderr)
         return 2
 
-
-if __functions_dummy__:
-    pass
