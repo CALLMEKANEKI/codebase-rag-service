@@ -51,3 +51,30 @@ def test_hybrid_retriever_fuses_persistent_bm25_results(tmp_path):
 
     assert [result.chunk["chunk_id"] for result in results] == ["dispatch"]
     assert results[0].rank == 1
+
+
+def test_hybrid_retriever_captures_dense_bm25_and_fused_ranks():
+    dense = FakeRetriever([item("dense-only", 1), item("shared", 2)])
+    lexical = FakeRetriever([item("shared", 1), item("lexical-only", 2)])
+    retriever = HybridRetriever(dense, lexical, rrf_k=1, capture_trace=True)
+
+    results = retriever.retrieve("idx", "query", top_k=3)
+
+    assert [result.chunk["chunk_id"] for result in results] == [
+        "shared",
+        "dense-only",
+        "lexical-only",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["dense"]] == [
+        "dense-only",
+        "shared",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["bm25"]] == [
+        "shared",
+        "lexical-only",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["hybrid"]] == [
+        "shared",
+        "dense-only",
+        "lexical-only",
+    ]
