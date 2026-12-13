@@ -131,6 +131,7 @@ class RerankingRetriever:
         *,
         candidate_multiplier: int = 4,
         max_candidates: int = 50,
+        capture_trace: bool = False,
     ):
         if candidate_multiplier < 1 or max_candidates < 1:
             raise ValueError("candidate limits must be positive")
@@ -138,6 +139,28 @@ class RerankingRetriever:
         self.reranker = reranker
         self.candidate_multiplier = candidate_multiplier
         self.max_candidates = max_candidates
+        self.capture_trace = capture_trace
+        self.last_trace: dict | None = None
+
+    @staticmethod
+    def _trace_items(items: list[RetrievedChunk]) -> list[dict]:
+        traced = []
+        for item in items:
+            chunk = item.chunk
+            traced.append(
+                {
+                    "chunk_id": str(chunk.get("chunk_id") or ""),
+                    "file_path": str(chunk.get("file_path") or ""),
+                    "symbol": chunk.get("qualname") or chunk.get("symbol_name"),
+                    "start_line": chunk.get("start_line"),
+                    "end_line": chunk.get("end_line"),
+                    "rank": item.rank,
+                    "score": item.score,
+                    "hybrid_score": item.hybrid_score,
+                    "rerank_score": item.rerank_score,
+                }
+            )
+        return traced
 
     def retrieve(self, index_id: str, query: str, top_k: int = 10):
         candidates_k = min(top_k * self.candidate_multiplier, self.max_candidates)
@@ -181,7 +204,24 @@ class RerankingRetriever:
                 latency_ms,
                 hybrid_scores,
             )
+            if self.capture_trace:
+                self.last_trace = {
+                    "status": status,
+                    "candidate_count": len(candidates),
+                    "hybrid_trace": getattr(self.retriever, "last_trace", None),
+                    "candidate_pool": self._trace_items(candidates),
+                    "reranked": self._trace_items(candidates[:top_k]),
+                }
             return candidates[:top_k]
+
+        if self.capture_trace:
+            self.last_trace = {
+                "status": "success",
+                "candidate_count": len(candidates),
+                "hybrid_trace": getattr(self.retriever, "last_trace", None),
+                "candidate_pool": self._trace_items(candidates),
+                "reranked": self._trace_items(ranked[:top_k]),
+            }
 
         logger.info(
             "Reranking status=success provider=%s model=%s candidates=%d "
