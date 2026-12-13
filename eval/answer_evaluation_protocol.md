@@ -75,7 +75,14 @@ python -m eval.answer_runner `
   --oracle
 ```
 
-Check whether the retrieved context now contains the primary line ranges recorded in the Dev dataset. Compare answer quality and context size against the prior top-k=10 run. This is a controlled diagnostic, not an automatic promotion of top-k=15: retain it only if the additional primary evidence improves key-point coverage without unacceptable latency or context growth.
+For stage-level diagnosis, add `--retrieval-trace`. This writes `retrieval_trace.jsonl` with the dense top candidates, BM25 top candidates, fused Hybrid top candidates, the reranker candidate pool, and the final reranked order. Each entry includes chunk ID, file path, symbol, line range, rank, and available scores; it does not store source text.
+
+Use a fresh output directory because the runner refuses to overwrite existing artifacts. First check whether each missing primary chunk appears in the Hybrid candidate pool:
+- Missing from both dense/BM25 and Hybrid: candidate-generation or query-representation gap.
+- Present in Hybrid but absent from final reranked top-k: reranker selection/ranking gap.
+- Present in final reranked top-k but absent from `context_sources`: context assembly/budget gap.
+
+The trace also makes it possible to distinguish the two target cases: the Flask answer retrieved one `Blueprint.register` window but missed the adjacent window containing deferred callbacks and nested-blueprint registration; the FastAPI answer retrieved `analyze_param` and `add_param_to_fields` but missed the `get_dependant` orchestration function. Do not change retrieval defaults until the trace identifies which stage drops those chunks.
 
 ## C — Oracle Context
 
