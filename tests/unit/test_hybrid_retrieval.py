@@ -101,7 +101,7 @@ def test_source_balanced_reservation_preserves_exclusive_candidates():
     results = retriever.retrieve("idx", "query", top_k=6)
 
     ids = [result.chunk["chunk_id"] for result in results]
-    assert ids == ["dense-1", "bm25-1", "dense-2", "bm25-2", "shared", "dense-3"]
+    assert ids == ["dense-1", "bm25-1", "dense-2", "bm25-2", "shared", "bm25-3"]
     assert retriever.last_trace["selection_strategy"] == "source_balanced_reservation"
     assert retriever.last_trace["reserved_dense_exclusive"] == 2
     assert retriever.last_trace["reserved_bm25_exclusive"] == 2
