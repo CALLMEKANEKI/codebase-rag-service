@@ -139,21 +139,17 @@ class HybridRetriever:
             reserved: list[dict] = []
             dense_index = 0
             lexical_index = 0
-            while len(reserved) < 2 * self.source_balanced_reservation and (
-                dense_index < len(dense_only) or lexical_index < len(lexical_only)
-            ):
-                if dense_index < len(dense_only):
+            dense_limit = min(self.source_balanced_reservation, len(dense_only))
+            lexical_limit = min(self.source_balanced_reservation, len(lexical_only))
+            while dense_index < dense_limit or lexical_index < lexical_limit:
+                if dense_index < dense_limit:
                     result = dense_only[dense_index]
                     dense_index += 1
                     key = str(result.chunk.get("chunk_id") or id(result.chunk))
                     reserved.append(fused[key])
                     selected_ids.add(key)
                     selected_dense += 1
-                if len(
-                    reserved
-                ) < 2 * self.source_balanced_reservation and lexical_index < len(
-                    lexical_only
-                ):
+                if lexical_index < lexical_limit:
                     result = lexical_only[lexical_index]
                     lexical_index += 1
                     key = str(result.chunk.get("chunk_id") or id(result.chunk))
