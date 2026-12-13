@@ -211,7 +211,11 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "generation_finish_reasons": {
             reason: sum(row["generation_finish_reason"] == reason for row in rows)
             for reason in sorted(
-                {row["generation_finish_reason"] for row in rows if row["generation_finish_reason"]}
+                {
+                    row["generation_finish_reason"]
+                    for row in rows
+                    if row["generation_finish_reason"]
+                }
             )
         },
         "answerable_refusal_rate": (
