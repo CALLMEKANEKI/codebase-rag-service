@@ -51,6 +51,32 @@ Scoring rules:
 
 Do not infer citation support, key-point coverage or hallucination from citation validity.
 
+## B.1 — Targeted retrieval diagnosis (Dev only)
+
+The previous answer run showed missing primary source spans for `fl-xfile-001` and `fa-xfile-002`, plus a length-truncated `fa-flow-002`. After applying the 6,000-token generation budget, run these cases with a wider reranked output set before changing any retrieval defaults:
+
+```powershell
+python -m eval.answer_runner `
+  --dataset eval/datasets/dev/E2_Dev_24.jsonl `
+  --fastapi-root E:\path\to\fastapi `
+  --flask-root E:\path\to\flask `
+  --retrieval-output eval/results/openrouter/qwen3-8b_voyage-rerank-3-lite/dev-vi `
+  --output eval/results/answer-dev-targeted-k15 `
+  --embedding-provider openrouter `
+  --embedding-model qwen/qwen3-embedding-8b `
+  --reranker-provider openrouter `
+  --reranker-model voyageai/rerank-3-lite `
+  --top-k 15 `
+  --candidate-multiplier 5 `
+  --max-candidates 75 `
+  --question-id fl-xfile-001 `
+  --question-id fa-xfile-002 `
+  --question-id fa-flow-002 `
+  --oracle
+```
+
+Check whether the retrieved context now contains the primary line ranges recorded in the Dev dataset. Compare answer quality and context size against the prior top-k=10 run. This is a controlled diagnostic, not an automatic promotion of top-k=15: retain it only if the additional primary evidence improves key-point coverage without unacceptable latency or context growth.
+
 ## C — Oracle Context
 
 Add --oracle to run the same LLM on ground-truth primary chunks for answerable questions. The runner matches chunks to ground-truth line ranges using the established >=50% line-coverage rule and retains code_flow primary order. Both normal retrieval and oracle results are written to answer_raw.jsonl.
