@@ -189,7 +189,6 @@ def test_query_service_preserves_raw_generation_and_context_sources_for_evaluati
     assert result.context_sources[0]["snippet"] == "def dispatch_request(): pass"
 
 
-
 def test_query_service_fails_closed_when_generation_hits_output_limit():
     retriever = FakeRetriever([RetrievedChunk(chunk(), 0.9, 1)])
     llm = FakeLLM(
