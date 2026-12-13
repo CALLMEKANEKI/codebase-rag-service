@@ -32,7 +32,6 @@ def test_factory_requires_provider_key():
         build_language_model(Settings(_env_file=None, llm_provider="openrouter"))
 
 
-
 def test_factory_passes_custom_output_budget_to_openrouter():
     settings = Settings(
         llm_provider="openrouter",
