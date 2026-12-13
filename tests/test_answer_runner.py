@@ -2,7 +2,6 @@ import pytest
 
 from eval.answer_runner import _primary_chunks
 from eval.tools.corpus import ConfigurationError
-from rag.retrieval.dense import RetrievedChunk
 
 
 def make_chunk(
