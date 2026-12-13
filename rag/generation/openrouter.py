@@ -163,7 +163,7 @@ class OpenRouterLanguageModel:
                         "model": model,
                         "messages": messages,
                         "temperature": 0.1,
-                        "max_tokens": 1200,
+                        "max_tokens": 3000,
                         "stream": False,
                     },
                     timeout=httpx.Timeout(remaining),
