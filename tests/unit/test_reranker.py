@@ -100,3 +100,51 @@ def test_openrouter_score_is_not_used_as_relevance_score():
     assert result.score == result.rerank_score == 0.95
     assert result.hybrid_score == 0.2
     assert result.relevance_score is None
+
+
+def test_reranking_retriever_captures_candidate_pool_and_final_order():
+    class BaseRetriever:
+        def retrieve(self, index_id, query, top_k):
+            return [
+                RetrievedChunk({"chunk_id": "first", "file_path": "a.py"}, 0.8, 1),
+                RetrievedChunk({"chunk_id": "second", "file_path": "b.py"}, 0.7, 2),
+            ]
+
+    class ReverseReranker:
+        provider = "test"
+        model_name = "test/reranker"
+
+        def rerank(self, query, candidates, *, top_k):
+            return [
+                RetrievedChunk(
+                    candidates[1].chunk,
+                    0.95,
+                    1,
+                    hybrid_score=candidates[1].score,
+                    rerank_score=0.95,
+                ),
+                RetrievedChunk(
+                    candidates[0].chunk,
+                    0.85,
+                    2,
+                    hybrid_score=candidates[0].score,
+                    rerank_score=0.85,
+                ),
+            ][:top_k]
+
+    retriever = RerankingRetriever(
+        BaseRetriever(), ReverseReranker(), capture_trace=True
+    )
+
+    results = retriever.retrieve("idx", "question", top_k=1)
+
+    assert [item.chunk["chunk_id"] for item in results] == ["second"]
+    assert retriever.last_trace["status"] == "success"
+    assert retriever.last_trace["candidate_count"] == 2
+    assert [item["chunk_id"] for item in retriever.last_trace["candidate_pool"]] == [
+        "first",
+        "second",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["reranked"]] == [
+        "second"
+    ]
