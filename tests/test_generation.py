@@ -16,13 +16,14 @@ class FakeRetriever:
 
 
 class FakeLLM:
-    def __init__(self, text):
+    def __init__(self, text, finish_reason=None):
         self.text = text
+        self.finish_reason = finish_reason
         self.calls = 0
 
     def generate(self, *, question, context):
         self.calls += 1
-        return GenerationResult(self.text, 12, 5)
+        return GenerationResult(self.text, 12, 5, self.finish_reason)
 
 
 def chunk(chunk_id="c1", text="def dispatch_request(): pass"):
@@ -186,3 +187,24 @@ def test_query_service_preserves_raw_generation_and_context_sources_for_evaluati
     assert result.context_sources[0]["ref_id"] == 1
     assert result.context_sources[0]["file_path"] == "src/app.py"
     assert result.context_sources[0]["snippet"] == "def dispatch_request(): pass"
+
+
+def test_query_service_fails_closed_when_generation_hits_output_limit():
+    retriever = FakeRetriever([RetrievedChunk(chunk(), 0.9, 1)])
+    llm = FakeLLM(
+        "The function begins dispatching but stops mid-sentence [1].",
+        finish_reason="length",
+    )
+
+    result = QueryService(retriever, llm).query(
+        "idx_demo", "Explain the function", debug=True
+    )
+
+    assert result.generation_truncated is True
+    assert result.finish_reason == "length"
+    assert result.raw_answer.endswith("[1].")
+    assert result.citations == []
+    assert "không tìm thấy đủ bằng chứng" in result.answer.casefold() or (
+        "could not find enough evidence" in result.answer.casefold()
+    )
+    assert result.debug["generation_truncated"] is True

@@ -37,7 +37,10 @@ def test_openrouter_tries_models_in_order_until_one_succeeds(monkeypatch):
                 {
                     "model": "second/model:free",
                     "choices": [
-                        {"message": {"content": "FastAPI is the app class [1]."}}
+                        {
+                            "message": {"content": "FastAPI is the app class [1]."},
+                            "finish_reason": "stop",
+                        }
                     ],
                     "usage": {"prompt_tokens": 22, "completion_tokens": 8},
                 }
@@ -60,6 +63,8 @@ def test_openrouter_tries_models_in_order_until_one_succeeds(monkeypatch):
     assert result.text == "FastAPI is the app class [1]."
     assert result.input_tokens == 22
     assert result.output_tokens == 8
+    assert result.finish_reason == "stop"
+    assert requests and requests[-1] == "second/model:free"
 
 
 def test_openrouter_tries_next_model_after_timeout(monkeypatch):
@@ -237,3 +242,44 @@ def test_openrouter_fallbacks_share_one_total_timeout_budget(monkeypatch):
     assert result.text == "Fallback answer [1]."
     assert timeouts[0] == pytest.approx(60.0)
     assert timeouts[1] == pytest.approx(1.0)
+
+
+def test_openrouter_uses_configured_output_budget_and_reports_length_finish(
+    monkeypatch,
+):
+    requests = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def post(self, url, **kwargs):
+            requests.append(kwargs["json"])
+            return FakeResponse(
+                {
+                    "model": "test/model",
+                    "choices": [
+                        {
+                            "message": {"content": "Partial answer"},
+                            "finish_reason": "length",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 6000},
+                }
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(module.httpx, "Client", FakeClient)
+    llm = OpenRouterLanguageModel(
+        api_key="test-key",
+        models=["test/model"],
+        max_output_tokens=6000,
+    )
+    result = llm.generate(question="question", context="[1] source")
+
+    assert requests[0]["max_tokens"] == 6000
+    assert result.text == "Partial answer"
+    assert result.output_tokens == 6000
+    assert result.finish_reason == "length"

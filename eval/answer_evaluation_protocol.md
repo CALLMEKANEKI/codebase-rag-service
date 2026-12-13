@@ -4,7 +4,7 @@
 
 The answer evaluation runner reuses the persistent WP8.2 retrieval index and the same embedding model. It runs Hybrid + Reranking, then invokes the configured LLM adapter. It does not change the public API response contract, production defaults, or local .env file.
 
-The runner stores raw model text, the validated answer, citation metadata, and the exact source snippets supplied to the model in evaluation artifacts only.
+The runner stores raw model text, the validated answer, citation metadata, exact source snippets, generation finish reason, truncation status, usage and latency in evaluation artifacts only. The configured generation output budget defaults to 6,000 tokens (`LLM_MAX_OUTPUT_TOKENS`) for both supported providers; it can be overridden in `.env`.
 
 ## Preconditions
 
@@ -31,13 +31,13 @@ python -m eval.answer_runner `
   --reranker-model voyageai/rerank-3-lite `
   --smoke
 
-Inspect raw and validated answers, refusal behavior, citation IDs, selected source snippets, usage and latency. Do not use Test for smoke testing or tuning.
+Inspect raw and validated answers, refusal behavior, citation IDs, selected source snippets, usage, latency, `generation_finish_reason` and `generation_truncated`. A provider finish reason of `length` / `MAX_TOKENS` marks the answer incomplete; the service suppresses citations and returns a fail-closed no-evidence answer rather than treating a partial completion as valid. Do not use Test for smoke testing or tuning.
 
 ## B — Full Dev Answer Evaluation
 
 Remove --smoke to run the complete Dev split. The runner creates:
 
-- answer_raw.jsonl: per-question raw answer, validated answer, citations, exact context sources, usage, latency, and automatic citation-validity data.
+- answer_raw.jsonl: per-question raw answer, validated answer, citations, exact context sources, usage, latency, finish reason, truncation flag, and automatic citation-validity data.
 - answer_summary.json: aggregate refusal, citation-validity and latency summaries, plus run metadata.
 - manual_review.csv: scoring template for key-point coverage, citation support, hallucination and refusal correctness.
 
@@ -50,6 +50,32 @@ Scoring rules:
 - Refusal detection in the summary is heuristic; manually score refusal correctness.
 
 Do not infer citation support, key-point coverage or hallucination from citation validity.
+
+## B.1 — Targeted retrieval diagnosis (Dev only)
+
+The previous answer run showed missing primary source spans for `fl-xfile-001` and `fa-xfile-002`, plus a length-truncated `fa-flow-002`. After applying the 6,000-token generation budget, run these cases with a wider reranked output set before changing any retrieval defaults:
+
+```powershell
+python -m eval.answer_runner `
+  --dataset eval/datasets/dev/E2_Dev_24.jsonl `
+  --fastapi-root E:\path\to\fastapi `
+  --flask-root E:\path\to\flask `
+  --retrieval-output eval/results/openrouter/qwen3-8b_voyage-rerank-3-lite/dev-vi `
+  --output eval/results/answer-dev-targeted-k15 `
+  --embedding-provider openrouter `
+  --embedding-model qwen/qwen3-embedding-8b `
+  --reranker-provider openrouter `
+  --reranker-model voyageai/rerank-3-lite `
+  --top-k 15 `
+  --candidate-multiplier 5 `
+  --max-candidates 75 `
+  --question-id fl-xfile-001 `
+  --question-id fa-xfile-002 `
+  --question-id fa-flow-002 `
+  --oracle
+```
+
+Check whether the retrieved context now contains the primary line ranges recorded in the Dev dataset. Compare answer quality and context size against the prior top-k=10 run. This is a controlled diagnostic, not an automatic promotion of top-k=15: retain it only if the additional primary evidence improves key-point coverage without unacceptable latency or context growth.
 
 ## C — Oracle Context
 

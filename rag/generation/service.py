@@ -16,6 +16,15 @@ class QueryResult:
     debug: dict[str, Any] | None
     raw_answer: str | None = None
     context_sources: list[dict[str, Any]] | None = None
+    finish_reason: str | None = None
+    generation_truncated: bool = False
+
+
+def _is_truncated(finish_reason: str | None) -> bool:
+    if not finish_reason:
+        return False
+    normalized = finish_reason.strip().casefold().replace("-", "_")
+    return normalized in {"length", "max_tokens", "max_output_tokens", "token_limit"}
 
 
 class QueryService:
@@ -52,11 +61,17 @@ class QueryService:
             question=question,
             context=context.text,
         )
+        generation_truncated = _is_truncated(generated.finish_reason)
         answer, citations = validate_citations(
             generated.text,
             context.sources,
             question=question,
         )
+        if generation_truncated:
+            # A length-limited partial completion is not a complete, citable answer.
+            answer = no_evidence_answer(question)
+            citations = []
+
         usage = None
         if generated.input_tokens is not None or generated.output_tokens is not None:
             usage = {
@@ -68,6 +83,8 @@ class QueryService:
             included_chunk_ids = {id(source.chunk) for source in context.sources}
             debug_info = {
                 "mode": getattr(self.retriever, "mode", "dense"),
+                "generation_finish_reason": generated.finish_reason,
+                "generation_truncated": generation_truncated,
                 "retrieved": [
                     {
                         "chunk_id": str(item.chunk.get("chunk_id") or ""),
@@ -111,4 +128,6 @@ class QueryService:
             debug_info,
             raw_answer=generated.text,
             context_sources=context_sources,
+            finish_reason=generated.finish_reason,
+            generation_truncated=generation_truncated,
         )
