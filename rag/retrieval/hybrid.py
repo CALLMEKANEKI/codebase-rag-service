@@ -15,12 +15,29 @@ class HybridRetriever:
         bm25: BM25Retriever,
         *,
         rrf_k: int = 60,
+        capture_trace: bool = False,
     ) -> None:
         if rrf_k < 1:
             raise ValueError("rrf_k must be positive")
         self.dense = dense
         self.bm25 = bm25
         self.rrf_k = rrf_k
+        self.capture_trace = capture_trace
+        self.last_trace: dict | None = None
+
+    @staticmethod
+    def _trace_item(result: RetrievedChunk) -> dict:
+        chunk = result.chunk
+        return {
+            "chunk_id": str(chunk.get("chunk_id") or ""),
+            "file_path": str(chunk.get("file_path") or ""),
+            "symbol": chunk.get("qualname") or chunk.get("symbol_name"),
+            "start_line": chunk.get("start_line"),
+            "end_line": chunk.get("end_line"),
+            "rank": result.rank,
+            "score": result.score,
+            "relevance_score": result.relevance_score,
+        }
 
     def retrieve(
         self, index_id: str, query: str, top_k: int = 10
@@ -90,7 +107,7 @@ class HybridRetriever:
                 str(item["chunk"].get("chunk_id") or ""),
             ),
         )
-        return [
+        results = [
             RetrievedChunk(
                 chunk=item["chunk"],
                 score=item["score"],
@@ -99,3 +116,10 @@ class HybridRetriever:
             )
             for rank, item in enumerate(ordered[:top_k], start=1)
         ]
+        if self.capture_trace:
+            self.last_trace = {
+                "dense": [self._trace_item(item) for item in dense_results],
+                "bm25": [self._trace_item(item) for item in lexical_results],
+                "hybrid": [self._trace_item(item) for item in results],
+            }
+        return results
