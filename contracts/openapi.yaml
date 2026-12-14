@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Codebase RAG Service API
-  version: 0.3.0
-  summary: Approved multi-index contract Web <-> RAG (v0.3)
+  version: 0.4.0
+  summary: Web <-> RAG contract v0.4 (multi-index and multi-language metadata)
   description: |
     Nguon su that cua Contract Web <-> RAG. Trang "03 - Quy uoc & kien truc chung" tren Notion
     mo ta cac quyet dinh; neu file nay lech voi Notion thi sua file cho khop (hoac cap nhat Notion
@@ -10,7 +10,7 @@ info:
 
     Quy tac chung:
     - Moi endpoint can header `X-API-Key`, ngoai tru `GET /v1/health`.
-    - `X-Request-ID` la header tuy chon. Neu client gui, RAG tra lai cung gia tri trong response.
+    - `X-Request-ID` la header tuy chon. Neu client gui, RAG echo lai cung gia tri trong response; contract khong cam ket RAG da ghi header nay vao application log.
     - Moi loi (ke ca 401, 404, 409, 422, 5xx) deu theo dang `{ "error": { "code", "message", "details" } }`.
     - Loi phat sinh sau khi job index da duoc nhan (repo qua lon, clone loi...) KHONG tra HTTP loi dong bo;
       chung duoc phan anh qua `status = failed` va `error.code` o `GET /v1/indexes/{id}`.
@@ -298,9 +298,12 @@ paths:
         RAG truy van Focus truoc; neu evidence chua du, co the fallback sang cac repository khac
         trong Scope. RAG fusion evidence, deduplicate va chi tao mot cau tra loi cuoi cung.
         Khong duoc truy van index ngoai Scope. Focus rong nghia la truy van toan bo Scope.
-        MVP sufficiency heuristic: Focus duoc coi la du khi co it nhat hai non-empty chunks
-        tren cac repository Focus da truy van. Day la proxy dinh luong, khong phai danh gia
-        ngu nghia rang buoc cau hoi voi evidence.
+        Focus sufficiency hien tai duoc xac dinh sau relevance filtering, khong dua vao raw
+        candidate count. RAG giu cac chunk co noi dung va relevance score >= 0.45; Focus duoc coi
+        la du neu it nhat mot chunk qua relevance gate. Neu khong co chunk nao qua gate (ke ca
+        khi retriever tra ve raw candidates), RAG fallback sang cac repository con lai trong Scope.
+        Khi reranker chi cung cap rerank_score ma khong co normalized relevance_score, candidate
+        duoc chap nhan ma khong so sanh rerank_score voi nguong 0.45 vi thang diem khac nhau.
         Moi request co mot absolute deadline toi da 60 giay, bao gom retrieval, fallback,
         fusion, generation va tat ca model fallback attempts. Khong tu dong retry POST.
         Endpoint nay chi duoc goi boi Web Backend; index_id la trusted server-to-server data.
@@ -718,7 +721,7 @@ components:
       properties:
         path:
           type: string
-          description: Relative path of a source file that was excluded from retrieval.
+          description: Relative repository path of a source file excluded from retrieval. Treat as untrusted display data; Web should normalize it and display only a sanitized relative path (never an absolute server path).
         language:
           type: string
           enum: [python, javascript, typescript, tsx, java, c_sharp]
@@ -846,6 +849,10 @@ components:
           description: "`true` thi tra them `debug` (cac chunk duoc retrieve va score)."
     Citation:
       type: object
+      description: |
+        Citation hien tai khong co field language. Web co the lay language tu
+        GET /v1/indexes/{id}/files khi can hien thi Code Viewer; endpoint nay doc dung
+        snapshot va tra ve language theo file manifest.
       required:
         - ref_id
         - file_path
@@ -1065,6 +1072,10 @@ components:
           enum: [focused_evidence_insufficient, focused_sources_unavailable, null]
     MultiCitation:
       type: object
+      description: |
+        Citation hien tai khong co field language. Web co the lay language tu
+        GET /v1/indexes/{id}/files khi can hien thi Code Viewer; endpoint nay doc dung
+        snapshot va tra ve language theo file manifest.
       required:
         - ref_id
         - repository_id

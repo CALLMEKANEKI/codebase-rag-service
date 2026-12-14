@@ -4,12 +4,12 @@
 
 Deployment is intentionally deferred. There is no hosted URL or production environment to integrate with yet.
 
-The backend's current integration work is on branch `feat/api-integration-wp7`, stacked on the merged multi-language baseline `feat/java-csharp-parser-wp4`. Clone the WP7 branch while it is under review; after WP7 is accepted and merged into its base, use the updated base branch.
+The multi-language ingestion and API baseline is merged into `main` (including commit `fa59475b5f2d312b7c6491a77235ec42cfa15217`). For current local integration, clone the repository's default `main` branch and pin the exact contract commit agreed by both teams.
 
 ## 1. Clone and install (Windows PowerShell)
 
 ```powershell
-git clone --branch feat/api-integration-wp7 https://github.com/CALLMEKANEKI/codebase-rag-service.git
+git clone https://github.com/CALLMEKANEKI/codebase-rag-service.git
 cd codebase-rag-service
 
 py -3.11 -m venv .venv
@@ -109,7 +109,7 @@ Supported retrieval modes are `dense` and `hybrid`. Reranking is optional, requi
 | POST | `/v1/query` | Legacy single-index question and citations |
 | POST | `/v1/query/multi` | D40 multi-index question, Focus fallback, outcomes and provenance |
 
-The API contract source remains `contracts/openapi.yaml`. WP7 adds optional index-language and parser-failure statistics while preserving existing `files` / `chunks` fields and the legacy single-index endpoint.
+The API contract source is `contracts/openapi.yaml` (v0.4). It documents language statistics and parser-failure metadata while preserving existing `files` / `chunks` fields and the legacy single-index endpoint.
 
 ### Multi-language index status and file viewer
 
@@ -118,9 +118,9 @@ The API contract source remains `contracts/openapi.yaml`. WP7 adds optional inde
 - `chunked_files_by_language`: files that produced at least one chunk.
 - `chunks_by_language`: generated chunk counts.
 - `parse_failures` and `failed_by_language`.
-- `failure_samples`: up to 20 entries with path, language, and safe `PARSER_ERROR` code only.
+- `failure_samples`: up to 20 entries with relative path, language, and `PARSER_ERROR` code only. Treat paths as untrusted display data; normalize and sanitize them before showing them in the Web UI.
 
-A ready index may be partial when `parse_failures > 0`; successfully parsed files remain searchable and failed files remain available in the immutable snapshot viewer. If every supported source file fails parsing, the index ends in `failed` with `PARSER_ERROR`. `GET /v1/indexes/{id}/files` returns the file's manifest language (`python`, `javascript`, `typescript`, `tsx`, `java`, or `c_sharp`).
+A ready index may be partial when `parse_failures > 0`; successfully parsed files remain searchable and failed files remain available in the immutable snapshot viewer. If every supported source file fails parsing, the index ends in `failed` with `PARSER_ERROR`. `GET /v1/indexes/{id}/files` returns the file's manifest language (`python`, `javascript`, `typescript`, `tsx`, `java`, or `c_sharp`). Citation objects do not currently include `language`; use this file-read endpoint when the Code Viewer needs syntax highlighting.
 
 ## 6. Integration constraints to account for
 
@@ -148,13 +148,13 @@ Verify actual timeout settings in the Web HTTP client, reverse proxy/nginx, and 
 
 ## 8. Local handoff checklist
 
-- [ ] Web developer can clone the documented branch and install dependencies.
+- [ ] Web developer can clone the default `main` branch (or the mutually pinned commit) and install dependencies.
 - [ ] Backend starts and `GET /v1/health` returns `{"status":"ok"}`.
 - [ ] A public repository can be indexed and reaches `ready`.
 - [ ] Hybrid single-index query returns an answer and citations.
 - [ ] Multi-index query uses only server-authorized Scope, applies Focus-first fallback within Scope, and returns per-repository outcomes with provenance.
 - [ ] Index status displays language statistics and reports partial parser failures without marking a usable partial index as failed.
-- [ ] File viewer returns the correct language for Python, JavaScript, TypeScript/TSX, Java, and C#.
+- [ ] File viewer returns the correct manifest language for Python, JavaScript, TypeScript, TSX, Java, and C#.
 - [ ] Web integration uses a server-side proxy for API-key handling, or an explicitly approved CORS design.
 - [ ] Frontend and backend agree on request/response fields from `contracts/openapi.yaml`.
 
@@ -167,7 +167,7 @@ The final owner decisions and detailed acceptance matrix are in the [D40 impleme
 
 - **Conversation Scope (S1):** user-managed persistent set of READY repositories. It is the hard boundary: RAG must never search a repository outside this scope.
 - **New repository:** do not auto-add it to existing conversations. Show a notification/suggestion and wait for explicit user confirmation.
-- **Repository Focus (F2):** arbitrary multi-select beside the composer, applied only to the current message. It is a **soft preference**, not a hard filter. Focused repositories receive retrieval priority; if their evidence is insufficient, RAG may expand to the remaining repositories already in Conversation Scope.
+- **Repository Focus (F2):** arbitrary multi-select beside the composer, applied only to the current message. It is a **soft preference**, not a hard filter. Focused repositories receive retrieval priority; if no Focus chunk passes the current relevance gate, RAG expands to the remaining repositories already in Conversation Scope.
 - If fallback finds evidence outside the selected focus, disclose exactly where it was found and that the focused repositories were insufficient. If no evidence exists anywhere in scope, give a grounded no-evidence response and ask the user to verify selection or clarify whether the question is outside the indexed codebase.
 - **Architecture B:** RAG owns a Multi-Index Orchestrator: retrieve from focused indexes first, conditionally expand within the authorized scope, fuse evidence with provenance, and perform one final generation. Do not concatenate independently generated single-index answers.
 - Web Backend owns authorization, Conversation Scope, trusted repository→index resolution, and H2 per-message snapshots (scope, selected focus, actual searched indexes, outcomes and citations). Never trust client-supplied index IDs.
@@ -177,9 +177,9 @@ The final owner decisions and detailed acceptance matrix are in the [D40 impleme
 - **Consolidated Web Backend + Frontend review (2026-11-24):** [D40 Multi-Index API Contract Review v2](d40-multi-index-api-contract-review-v2.md). The project owner approved this contract on 2026-11-25. It adopts Scope cap 5, browser-safe DTOs without `index_id`, Python-only fixtures, explicit per-source outcomes/reasons, and the total 60/65/75-second timeout chain.
 
 - **Owner UX decisions (2026-11-25):** dismissing a repository-ready suggestion persists in browser storage per user + conversation + repository; dismissal never changes Scope. The Chat Header / Scope bar must always show a persistent **+ Add repository** button, even when suggestions are dismissed or Scope is full. It opens the Scope manager; at the 5-repository cap the manager explains the limit and blocks adding a sixth, but the + button remains visible/clickable. See §12 of the consolidated v2 contract.
-- The project owner approved Contract v2 on 2026-11-25; `contracts/openapi.yaml` is aligned to the approved contract on this branch.
+- The project owner approved Contract v2 on 2026-11-25; `contracts/openapi.yaml` now carries the v0.4 clarification for language metadata and Focus relevance filtering.
 
-The 2026-11-21 E2E report remains a historical baseline, not a D40 acceptance report. The RAG multi-index endpoint and deterministic two-repository service-level regression coverage are implemented and have passed CI. WP6 was merged into the multi-language feature stack; WP7 is under review on `feat/api-integration-wp7`. Live Web↔RAG HTTP integration and browser-driven D40 acceptance remain separate Web-team checks.
+The 2026-11-21 E2E report remains a historical baseline, not a D40 acceptance report. The RAG multi-index endpoint and deterministic two-repository service-level regression coverage are implemented and have passed CI. WP6 was merged into the multi-language feature stack; The multi-language and API baseline is merged into `main`. Live Web↔RAG HTTP integration and browser-driven D40 acceptance remain separate Web-team checks.
 
 
 ## 5. Multi-index query (D40 Contract v2)
@@ -218,7 +218,7 @@ Example server-to-server request:
 Contract behavior:
 - `scope` contains 1–5 unique repositories/indexes; RAG rejects duplicates and never truncates Scope.
 - `focus_repository_ids` must be a subset of Scope. Empty or omitted Focus means search all Scope repositories.
-- Focus is a soft priority. RAG searches Focus first; its initial deterministic heuristic requires at least two non-empty chunks across Focus to skip fallback. Otherwise it searches the remaining Scope repositories.
+- Focus is a soft priority. RAG searches Focus first and applies `_MIN_RELEVANCE_SCORE = 0.45` to normalized relevance scores. A non-empty candidate is retained only if it passes this gate; Focus is considered sufficient when at least one qualifying candidate remains. If none remains, RAG searches the remaining Scope repositories. A reranker-only score is not compared with 0.45 because it uses a provider-specific scale.
 - RAG fuses retrieved evidence, preserves repository/index/commit provenance, and makes one final generation.
 - Each Scope repository has one `repository_outcomes` entry: `searched_with_evidence`, `searched_no_evidence`, `unavailable`, `failed`, or `not_searched`.
 - HTTP 200 can represent completed or partial execution. HTTP 503 `ALL_INDEXES_UNAVAILABLE` means no supplied index could be queried. HTTP 504 `TIMEOUT` means the shared 60-second RAG deadline elapsed.
