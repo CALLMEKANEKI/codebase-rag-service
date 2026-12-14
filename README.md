@@ -1,23 +1,35 @@
 # Codebase RAG Service
 
-Codebase RAG Service is intended to index source repositories and answer
-questions about their code with citations. It provides an API contract and
-development tooling for the planned service.
+Codebase RAG Service indexes supported source files from public GitHub
+repositories and answers codebase questions with source citations.
 
 ## Status
 
-- OpenAPI contract v0.3 is available in `contracts/openapi.yaml`.
+- OpenAPI contract v0.4 is maintained in `contracts/openapi.yaml`.
+- FastAPI endpoints cover health, index lifecycle, snapshot file reads, single-index
+  queries, and Focus/Scope multi-index queries.
 - A Prism mock server is available for local API integration.
 - An embedding benchmark script is available in `scripts/benchmark_embeddings.py`.
-- Multi-language ingestion is implemented for Python, JavaScript, TypeScript/TSX,
-  Java, and C#: safe source filtering/snapshotting, parser-registry dispatch,
-  unified code chunking, and a local ingestion CLI. Markdown documentation and
-  unsupported files are classified for statistics but are not indexed.
-- WP3 baseline is implemented: SentenceTransformer / Fake embedders, SQLite
-  embedding cache, local Qdrant vector store, and dense retrieval CLI.
-- WP4–WP7 API baseline is implemented: provider-backed generation, single- and multi-index
-  query APIs, citation validation, SQLite index registry, serialized background indexing,
-  index status/deletion, snapshot-backed file viewing, and multi-language file metadata.
+- Multi-language ingestion and parser dispatch are implemented for the languages
+  listed below. Treat this as implemented/experimental capability: parser and
+  ingestion paths exist, but representative cross-language fixtures and retrieval
+  evaluation are still required before claiming production-grade language support.
+
+### Implemented source-language coverage
+
+| Language | File extensions | Manifest / API language value |
+|---|---|---|
+| Python | `.py`, `.pyw` | `python` |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | `javascript` |
+| TypeScript | `.ts`, `.mts`, `.cts` | `typescript` |
+| TypeScript React | `.tsx` | `tsx` |
+| Java | `.java` | `java` |
+| C# | `.cs` | `c_sharp` |
+
+Markdown documentation is classified for statistics but is not indexed as source
+code. Unsupported extensions (for example Go) are not indexed. File filtering,
+snapshotting, parser dispatch, code chunking, and language statistics are
+implemented; actual retrieval quality can vary by language and repository.
 
 The source of truth for the API contract is `contracts/openapi.yaml`.
 
@@ -62,8 +74,8 @@ the current machine because CUDA is unavailable.
 ## Local RAG CLI (development baseline)
 
 The CLI runs ingestion, embedding/indexing, and dense retrieval as separate
-steps. WP4 adds the first live FastAPI query path (`/v1/health` and `/v1/query`);
-index lifecycle and file-viewer endpoints remain future work.
+steps. The FastAPI service also exposes index lifecycle, snapshot file-viewer,
+single-index query, and multi-index query endpoints.
 
 ### 1. Ingest a repository
 
@@ -191,9 +203,11 @@ make that partial result explicit. If every selected source file fails parsing,
 indexing ends with `status=failed` and `error.code=PARSER_ERROR`.
 
 `GET /v1/indexes/{id}/files` returns the language recorded in the immutable
-manifest (Python, JavaScript, TypeScript, TSX, Java, or C#), rather than assuming
-all files are Python. Existing API request/response fields remain backward-compatible;
-the new index statistics are additive and documented in `contracts/openapi.yaml`.
+manifest (`python`, `javascript`, `typescript`, `tsx`, `java`, or `c_sharp`),
+rather than assuming all files are Python. Citation objects do not currently
+include a `language` field; when the Web UI needs syntax highlighting, it should
+use the snapshot file-read endpoint's `language` value. Index statistics are
+additive and documented in `contracts/openapi.yaml`.
 
 ## Mock server (Prism)
 
