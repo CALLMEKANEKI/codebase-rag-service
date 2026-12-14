@@ -17,6 +17,7 @@ def build_language_model(settings: Settings) -> LanguageModel:
             api_key=settings.gemini_api_key,
             model=settings.gemini_model,
             timeout_ms=settings.llm_timeout_ms,
+            max_output_tokens=settings.llm_max_output_tokens,
         )
 
     if provider == "openrouter":
@@ -33,6 +34,7 @@ def build_language_model(settings: Settings) -> LanguageModel:
             timeout_ms=settings.llm_timeout_ms,
             site_url=settings.openrouter_site_url,
             app_name=settings.openrouter_app_name,
+            max_output_tokens=settings.llm_max_output_tokens,
         )
 
     raise ValueError(

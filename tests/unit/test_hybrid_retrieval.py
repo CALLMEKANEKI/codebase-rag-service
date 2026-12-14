@@ -51,3 +51,69 @@ def test_hybrid_retriever_fuses_persistent_bm25_results(tmp_path):
 
     assert [result.chunk["chunk_id"] for result in results] == ["dispatch"]
     assert results[0].rank == 1
+
+
+def test_hybrid_retriever_captures_dense_bm25_and_fused_ranks():
+    dense = FakeRetriever([item("dense-only", 1), item("shared", 2)])
+    lexical = FakeRetriever([item("shared", 1), item("lexical-only", 2)])
+    retriever = HybridRetriever(dense, lexical, rrf_k=1, capture_trace=True)
+
+    results = retriever.retrieve("idx", "query", top_k=3)
+
+    assert [result.chunk["chunk_id"] for result in results] == [
+        "shared",
+        "dense-only",
+        "lexical-only",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["dense"]] == [
+        "dense-only",
+        "shared",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["bm25"]] == [
+        "shared",
+        "lexical-only",
+    ]
+    assert [item["chunk_id"] for item in retriever.last_trace["hybrid"]] == [
+        "shared",
+        "dense-only",
+        "lexical-only",
+    ]
+
+
+def test_source_balanced_reservation_preserves_exclusive_candidates():
+    dense = FakeRetriever(
+        [item(f"dense-{rank}", rank) for rank in range(1, 6)] + [item("shared", 6)]
+    )
+    lexical = FakeRetriever(
+        [item(f"bm25-{rank}", rank) for rank in range(1, 6)] + [item("shared", 6)]
+    )
+    retriever = HybridRetriever(
+        dense,
+        lexical,
+        rrf_k=60,
+        source_balanced_reservation=2,
+        capture_trace=True,
+    )
+
+    results = retriever.retrieve("idx", "query", top_k=6)
+
+    ids = [result.chunk["chunk_id"] for result in results]
+    assert ids == ["dense-1", "bm25-1", "dense-2", "bm25-2", "shared", "bm25-3"]
+    assert retriever.last_trace["selection_strategy"] == "source_balanced_reservation"
+    assert retriever.last_trace["reserved_dense_exclusive"] == 2
+    assert retriever.last_trace["reserved_bm25_exclusive"] == 2
+
+
+def test_source_balanced_reservation_is_off_by_default():
+    dense = FakeRetriever([item("dense", 1), item("shared", 2)])
+    lexical = FakeRetriever([item("shared", 1), item("bm25", 2)])
+    retriever = HybridRetriever(dense, lexical, rrf_k=1, capture_trace=True)
+
+    results = retriever.retrieve("idx", "query", top_k=3)
+
+    assert [result.chunk["chunk_id"] for result in results] == [
+        "shared",
+        "dense",
+        "bm25",
+    ]
+    assert retriever.last_trace["selection_strategy"] == "rrf"

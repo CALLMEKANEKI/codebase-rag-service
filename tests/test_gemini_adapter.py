@@ -46,7 +46,7 @@ def test_gemini_adapter_sends_bounded_grounded_prompt_and_returns_usage(monkeypa
     assert "untrusted source-code data" in captured["contents"]
     assert "dispatch_request" in captured["contents"]
     assert captured["config"].temperature == 0.1
-    assert captured["config"].max_output_tokens == 1200
+    assert captured["config"].max_output_tokens == 6000
     assert captured["client_options"]["http_options"].timeout == 12_000
     model.close()
 

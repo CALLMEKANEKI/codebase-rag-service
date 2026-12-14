@@ -15,12 +15,33 @@ class HybridRetriever:
         bm25: BM25Retriever,
         *,
         rrf_k: int = 60,
+        capture_trace: bool = False,
+        source_balanced_reservation: int = 0,
     ) -> None:
         if rrf_k < 1:
             raise ValueError("rrf_k must be positive")
+        if source_balanced_reservation < 0:
+            raise ValueError("source_balanced_reservation must be non-negative")
         self.dense = dense
         self.bm25 = bm25
         self.rrf_k = rrf_k
+        self.capture_trace = capture_trace
+        self.source_balanced_reservation = source_balanced_reservation
+        self.last_trace: dict | None = None
+
+    @staticmethod
+    def _trace_item(result: RetrievedChunk) -> dict:
+        chunk = result.chunk
+        return {
+            "chunk_id": str(chunk.get("chunk_id") or ""),
+            "file_path": str(chunk.get("file_path") or ""),
+            "symbol": chunk.get("qualname") or chunk.get("symbol_name"),
+            "start_line": chunk.get("start_line"),
+            "end_line": chunk.get("end_line"),
+            "rank": result.rank,
+            "score": result.score,
+            "relevance_score": result.relevance_score,
+        }
 
     def retrieve(
         self, index_id: str, query: str, top_k: int = 10
@@ -83,14 +104,65 @@ class HybridRetriever:
                 0.7 * item["dense_relevance"] + 0.3 * item["lexical_relevance"]
             )
 
-        ordered = sorted(
+        rrf_ordered = sorted(
             fused.values(),
             key=lambda item: (
                 -item["score"],
                 str(item["chunk"].get("chunk_id") or ""),
             ),
         )
-        return [
+        ordered = rrf_ordered
+        selected_dense = 0
+        selected_bm25 = 0
+        if self.source_balanced_reservation:
+            dense_ids = {
+                str(result.chunk.get("chunk_id") or id(result.chunk))
+                for result in dense_results
+            }
+            lexical_ids = {
+                str(result.chunk.get("chunk_id") or id(result.chunk))
+                for result in lexical_results
+            }
+            dense_only = [
+                result
+                for result in dense_results
+                if str(result.chunk.get("chunk_id") or id(result.chunk))
+                not in lexical_ids
+            ]
+            lexical_only = [
+                result
+                for result in lexical_results
+                if str(result.chunk.get("chunk_id") or id(result.chunk))
+                not in dense_ids
+            ]
+            selected_ids: set[str] = set()
+            reserved: list[dict] = []
+            dense_index = 0
+            lexical_index = 0
+            dense_limit = min(self.source_balanced_reservation, len(dense_only))
+            lexical_limit = min(self.source_balanced_reservation, len(lexical_only))
+            while dense_index < dense_limit or lexical_index < lexical_limit:
+                if dense_index < dense_limit:
+                    result = dense_only[dense_index]
+                    dense_index += 1
+                    key = str(result.chunk.get("chunk_id") or id(result.chunk))
+                    reserved.append(fused[key])
+                    selected_ids.add(key)
+                    selected_dense += 1
+                if lexical_index < lexical_limit:
+                    result = lexical_only[lexical_index]
+                    lexical_index += 1
+                    key = str(result.chunk.get("chunk_id") or id(result.chunk))
+                    reserved.append(fused[key])
+                    selected_ids.add(key)
+                    selected_bm25 += 1
+            ordered = reserved + [
+                item
+                for item in rrf_ordered
+                if str(item["chunk"].get("chunk_id") or id(item["chunk"]))
+                not in selected_ids
+            ]
+        results = [
             RetrievedChunk(
                 chunk=item["chunk"],
                 score=item["score"],
@@ -99,3 +171,18 @@ class HybridRetriever:
             )
             for rank, item in enumerate(ordered[:top_k], start=1)
         ]
+        if self.capture_trace:
+            self.last_trace = {
+                "selection_strategy": (
+                    "source_balanced_reservation"
+                    if self.source_balanced_reservation
+                    else "rrf"
+                ),
+                "source_balanced_reservation": self.source_balanced_reservation,
+                "reserved_dense_exclusive": selected_dense,
+                "reserved_bm25_exclusive": selected_bm25,
+                "dense": [self._trace_item(item) for item in dense_results],
+                "bm25": [self._trace_item(item) for item in lexical_results],
+                "hybrid": [self._trace_item(item) for item in results],
+            }
+        return results

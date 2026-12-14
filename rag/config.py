@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
     llm_provider: str = Field(default="openrouter", alias="LLM_PROVIDER")
+    llm_max_output_tokens: int = Field(default=6000, alias="LLM_MAX_OUTPUT_TOKENS")
     openrouter_api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
     openrouter_models: str = Field(default="openrouter/free", alias="OPENROUTER_MODELS")
     openrouter_site_url: str = Field(default="", alias="OPENROUTER_SITE_URL")
@@ -63,6 +64,13 @@ class Settings(BaseSettings):
         alias="INDEX_REGISTRY_PATH",
     )
     llm_timeout_ms: int = Field(default=60_000, alias="LLM_TIMEOUT_MS")
+
+    @field_validator("llm_max_output_tokens")
+    @classmethod
+    def validate_llm_max_output_tokens(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("LLM_MAX_OUTPUT_TOKENS must be positive")
+        return value
 
     @property
     def openrouter_model_list(self) -> list[str]:
