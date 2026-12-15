@@ -780,8 +780,16 @@ def test_focus_fallback_timeout_preserves_no_evidence_and_first_usage(tmp_path):
     result = run_multi_query(
         question="Where is the behavior implemented?",
         scope=[
-            {"repository_id": "repo-focus", "index_id": "idx_focus", "display_name": "Focus"},
-            {"repository_id": "repo-scope", "index_id": "idx_scope", "display_name": "Scope"},
+            {
+                "repository_id": "repo-focus",
+                "index_id": "idx_focus",
+                "display_name": "Focus",
+            },
+            {
+                "repository_id": "repo-scope",
+                "index_id": "idx_scope",
+                "display_name": "Scope",
+            },
         ],
         focus_repository_ids=["repo-focus"],
         top_k=8,
@@ -834,8 +842,16 @@ def test_focus_fallback_llm_error_preserves_no_evidence_and_first_usage(tmp_path
     result = run_multi_query(
         question="Where is the behavior implemented?",
         scope=[
-            {"repository_id": "repo-focus", "index_id": "idx_focus", "display_name": "Focus"},
-            {"repository_id": "repo-scope", "index_id": "idx_scope", "display_name": "Scope"},
+            {
+                "repository_id": "repo-focus",
+                "index_id": "idx_focus",
+                "display_name": "Focus",
+            },
+            {
+                "repository_id": "repo-scope",
+                "index_id": "idx_scope",
+                "display_name": "Scope",
+            },
         ],
         focus_repository_ids=["repo-focus"],
         top_k=8,
@@ -851,7 +867,6 @@ def test_focus_fallback_llm_error_preserves_no_evidence_and_first_usage(tmp_path
     assert result["citations"] == []
     assert result["execution_status"] == "partial"
     assert result["usage"] == {"input_tokens": 13, "output_tokens": 5}
-
 
 
 def test_multi_query_endpoint_returns_200_when_fallback_generation_times_out(tmp_path):
@@ -920,4 +935,3 @@ def test_multi_query_endpoint_returns_200_when_fallback_generation_times_out(tmp
     assert payload["focus"]["fallback_reason"] == "focused_generation_no_evidence"
     assert payload["execution_status"] == "partial"
     assert payload["usage"] == {"input_tokens": 17, "output_tokens": 9}
-
