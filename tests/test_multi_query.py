@@ -6,9 +6,9 @@ import time
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from rag.generation.base import LLMError
 from rag.config import Settings
 from rag.generation import multi_query
+from rag.generation.base import LLMError
 from rag.generation.multi_query import AllIndexesUnavailable, run_multi_query
 
 
@@ -746,6 +746,7 @@ def test_focus_generation_no_evidence_triggers_one_in_scope_fallback(tmp_path):
     assert "Scope Repo" in result["answer"]
     assert result["usage"] == {"input_tokens": 6, "output_tokens": 4}
 
+
 def test_focus_fallback_timeout_preserves_no_evidence_and_first_usage(tmp_path):
     class FallbackTimeoutLanguageModel:
         def __init__(self):
@@ -890,11 +891,11 @@ def test_multi_query_endpoint_returns_200_when_fallback_generation_times_out(tmp
     app = create_app(query_service=service, settings=settings)
     app.state.registry = registry
 
-    with TestClient(app) as client:
-        response = client.post(
-            "/v1/query/multi",
-            headers={"X-API-Key": "test-key"},
-            json={
+    client = TestClient(app)
+    response = client.post(
+        "/v1/query/multi",
+        headers={"X-API-Key": "test-key"},
+        json={
                 "question": "Where is the behavior implemented?",
                 "scope": [
                     {
@@ -908,10 +909,10 @@ def test_multi_query_endpoint_returns_200_when_fallback_generation_times_out(tmp
                         "display_name": "Scope",
                     },
                 ],
-                "focus_repository_ids": ["repo-focus"],
-                "options": {"mode": "dense", "rerank": False},
-            },
-        )
+            "focus_repository_ids": ["repo-focus"],
+            "options": {"mode": "dense", "rerank": False},
+        },
+    )
 
     assert response.status_code == 200
     payload = response.json()
