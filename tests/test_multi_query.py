@@ -741,6 +741,8 @@ def test_focus_generation_no_evidence_triggers_one_in_scope_fallback(tmp_path):
     assert outcomes["repo-focus"]["outcome"] == "searched_with_evidence"
     assert outcomes["repo-scope"]["outcome"] == "searched_with_evidence"
     assert result["answer_status"] == "answered"
-    assert any(item["repository_id"] == "repo-scope" for item in result["citations"])
+    assert any(
+        item["repository_id"] == "repo-scope" for item in result["citations"]
+    )
     assert "Scope Repo" in result["answer"]
 
