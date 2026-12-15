@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from rag.generation.base import LLMError
 from rag.generation.citations import no_evidence_answer, validate_citations
 from rag.generation.context import build_context
 from rag.retrieval.bm25 import BM25Retriever
@@ -596,6 +597,8 @@ def run_multi_query(
             context.sources,
             question=question,
         )
+        generation_results = [generated]
+        fallback_generation_failed = False
 
         # A relevance-qualified Focus chunk can still be rejected by generation.
         # In that case, expand once to the remaining authorized Scope repositories
@@ -649,24 +652,45 @@ def run_multi_query(
                         "fallback repository, make that explicit in the answer."
                     )
                 remaining_seconds = deadline - time.monotonic()
-                if remaining_seconds <= 0:
-                    raise TimeoutError("Multi-index request deadline elapsed")
-                if hasattr(model, "generate_with_timeout"):
-                    generated = model.generate_with_timeout(
-                        question=f"{guidance}\n\nQuestion: {question}",
-                        context=context.text,
-                        timeout_seconds=remaining_seconds,
+                if remaining_seconds <= 0.1:
+                    fallback_generation_failed = True
+                    logger.warning(
+                        "Skipping Focus fallback generation because the request "
+                        "has insufficient time remaining"
                     )
                 else:
-                    generated = model.generate(
-                        question=f"{guidance}\n\nQuestion: {question}",
-                        context=context.text,
-                    )
-                answer, citations = validate_citations(
-                    generated.text,
-                    context.sources,
-                    question=question,
-                )
+                    try:
+                        if hasattr(model, "generate_with_timeout"):
+                            fallback_generated = model.generate_with_timeout(
+                                question=f"{guidance}\n\nQuestion: {question}",
+                                context=context.text,
+                                timeout_seconds=remaining_seconds,
+                            )
+                        else:
+                            fallback_generated = model.generate(
+                                question=f"{guidance}\n\nQuestion: {question}",
+                                context=context.text,
+                            )
+                        generation_results.append(fallback_generated)
+                        answer, citations = validate_citations(
+                            fallback_generated.text,
+                            context.sources,
+                            question=question,
+                        )
+                    except (TimeoutError, httpx.TimeoutException, LLMError) as exc:
+                        fallback_generation_failed = True
+                        logger.warning(
+                            "Focus fallback generation failed; preserving the "
+                            "initial no-evidence result",
+                            exc_info=exc,
+                        )
+                    except Exception as exc:  # noqa: BLE001 - fallback is best effort.
+                        fallback_generation_failed = True
+                        logger.exception(
+                            "Unexpected Focus fallback generation error; "
+                            "preserving the initial no-evidence result: %s",
+                            type(exc).__name__,
+                        )
 
         if citations and fallback_triggered:
             cited_fallback_names = []
@@ -715,10 +739,20 @@ def run_multi_query(
                     "question is about "
                     "code outside the indexed repositories."
                 )
-        if generated.input_tokens is not None or generated.output_tokens is not None:
+        input_token_values = [item.input_tokens for item in generation_results]
+        output_token_values = [item.output_tokens for item in generation_results]
+        if any(value is not None for value in input_token_values + output_token_values):
             usage = {
-                "input_tokens": generated.input_tokens,
-                "output_tokens": generated.output_tokens,
+                "input_tokens": (
+                    sum(input_token_values)
+                    if all(value is not None for value in input_token_values)
+                    else None
+                ),
+                "output_tokens": (
+                    sum(output_token_values)
+                    if all(value is not None for value in output_token_values)
+                    else None
+                ),
             }
         for citation in citations:
             source = next(
@@ -774,7 +808,8 @@ def run_multi_query(
 
     execution_status = (
         "partial"
-        if any(
+        if fallback_generation_failed
+        or any(
             item["outcome"] in {"unavailable", "failed"} for item in repository_outcomes
         )
         else "completed"
