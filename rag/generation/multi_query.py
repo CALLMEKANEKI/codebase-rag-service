@@ -612,9 +612,7 @@ def run_multi_query(
             fallback_triggered = True
             fallback_reason = "focused_generation_no_evidence"
             search_batch(remaining, is_fallback=True)
-            repository_outcomes = [
-                outcomes[item["repository_id"]] for item in scope
-            ]
+            repository_outcomes = [outcomes[item["repository_id"]] for item in scope]
             fallback_names = [
                 item["display_name"]
                 for item in remaining
