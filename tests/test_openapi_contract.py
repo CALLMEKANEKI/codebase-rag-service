@@ -77,6 +77,22 @@ def test_citation_schema_requires_all_expected_fields(openapi_spec):
     assert EXPECTED_CITATION_FIELDS <= required
 
 
+def test_multi_query_fallback_reason_enum_covers_runtime_reasons(openapi_spec):
+    schema = openapi_spec["components"]["schemas"]["MultiQueryFocus"]["properties"][
+        "fallback_reason"
+    ]
+    assert {
+        "focused_evidence_insufficient",
+        "focused_sources_unavailable",
+        "focused_generation_no_evidence",
+        None,
+    } == set(schema["enum"])
+
+
+def test_contract_version_is_050(openapi_spec):
+    assert openapi_spec["info"]["version"] == "0.5.0"
+
+
 def test_multi_citation_schema_requires_repository_provenance(openapi_spec):
     required = set(openapi_spec["components"]["schemas"]["MultiCitation"]["required"])
 
