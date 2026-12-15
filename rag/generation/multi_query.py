@@ -535,6 +535,7 @@ def run_multi_query(
             "code outside the indexed repositories."
         )
     answer_status = "no_evidence"
+    fallback_generation_failed = False
 
     if context.sources:
         if time.monotonic() >= deadline:
@@ -598,7 +599,6 @@ def run_multi_query(
             question=question,
         )
         generation_results = [generated]
-        fallback_generation_failed = False
 
         # A relevance-qualified Focus chunk can still be rejected by generation.
         # In that case, expand once to the remaining authorized Scope repositories
