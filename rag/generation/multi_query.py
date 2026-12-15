@@ -684,7 +684,7 @@ def run_multi_query(
                             "initial no-evidence result",
                             exc_info=exc,
                         )
-                    except Exception as exc:  # noqa: BLE001 - fallback is best effort.
+                    except Exception as exc:
                         fallback_generation_failed = True
                         logger.exception(
                             "Unexpected Focus fallback generation error; "
