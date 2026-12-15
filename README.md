@@ -5,7 +5,7 @@ repositories and answers codebase questions with source citations.
 
 ## Status
 
-- OpenAPI contract v0.4 is maintained in `contracts/openapi.yaml`.
+- OpenAPI contract v0.5.0 is maintained in `contracts/openapi.yaml`.
 - FastAPI endpoints cover health, index lifecycle, snapshot file reads, single-index
   queries, and Focus/Scope multi-index queries.
 - A Prism mock server is available for local API integration.

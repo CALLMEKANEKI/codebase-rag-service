@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from api.main import create_app
 from rag.config import Settings
 from rag.generation import multi_query
+from rag.generation.base import LLMError
 from rag.generation.multi_query import AllIndexesUnavailable, run_multi_query
 
 
@@ -668,3 +669,269 @@ def test_multi_repository_query_uses_injected_reranker_for_each_repository(
         "searched_with_evidence",
     ]
     assert model.calls == 1
+
+
+def test_focus_generation_no_evidence_triggers_one_in_scope_fallback(tmp_path):
+    class SequencedLanguageModel:
+        def __init__(self):
+            self.responses = ["NO_EVIDENCE", "Fallback evidence found [2]."]
+            self.calls = 0
+
+        def generate(self, *, question, context):
+            self.calls += 1
+            text = self.responses.pop(0)
+            return type(
+                "Generated",
+                (),
+                {"text": text, "input_tokens": 3, "output_tokens": 2},
+            )()
+
+    rows = {
+        "idx_focus": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_scope": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_focus": [
+                make_result(
+                    make_chunk("focus1", "Focus contains a relevant-looking chunk"),
+                    score=0.91,
+                )
+            ],
+            "idx_scope": [
+                make_result(
+                    make_chunk("scope1", "Scope contains the answer to the question"),
+                    score=0.93,
+                )
+            ],
+        },
+        rows,
+    )
+    model = SequencedLanguageModel()
+    service.language_model = model
+
+    result = run_multi_query(
+        question="Where is the requested behavior implemented?",
+        scope=[
+            {
+                "repository_id": "repo-focus",
+                "index_id": "idx_focus",
+                "display_name": "Focused Repo",
+            },
+            {
+                "repository_id": "repo-scope",
+                "index_id": "idx_scope",
+                "display_name": "Scope Repo",
+            },
+        ],
+        focus_repository_ids=["repo-focus"],
+        top_k=8,
+        mode="dense",
+        rerank=False,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+    )
+
+    outcomes = {item["repository_id"]: item for item in result["repository_outcomes"]}
+    assert model.calls == 2
+    assert result["focus"]["fallback_triggered"] is True
+    assert result["focus"]["fallback_reason"] == "focused_generation_no_evidence"
+    assert result["focus"]["fallback_repository_ids"] == ["repo-scope"]
+    assert outcomes["repo-focus"]["outcome"] == "searched_with_evidence"
+    assert outcomes["repo-scope"]["outcome"] == "searched_with_evidence"
+    assert result["answer_status"] == "answered"
+    assert any(item["repository_id"] == "repo-scope" for item in result["citations"])
+    assert "Scope Repo" in result["answer"]
+    assert result["usage"] == {"input_tokens": 6, "output_tokens": 4}
+
+
+def test_focus_fallback_timeout_preserves_no_evidence_and_first_usage(tmp_path):
+    class FallbackTimeoutLanguageModel:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, *, question, context):
+            self.calls += 1
+            if self.calls == 1:
+                return type(
+                    "Generated",
+                    (),
+                    {"text": "NO_EVIDENCE", "input_tokens": 11, "output_tokens": 7},
+                )()
+            raise TimeoutError("fallback generation timed out")
+
+    rows = {
+        "idx_focus": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_scope": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_focus": [make_result(make_chunk("focus1", "focused candidate"))],
+            "idx_scope": [make_result(make_chunk("scope1", "fallback candidate"))],
+        },
+        rows,
+    )
+    model = FallbackTimeoutLanguageModel()
+    service.language_model = model
+
+    result = run_multi_query(
+        question="Where is the behavior implemented?",
+        scope=[
+            {
+                "repository_id": "repo-focus",
+                "index_id": "idx_focus",
+                "display_name": "Focus",
+            },
+            {
+                "repository_id": "repo-scope",
+                "index_id": "idx_scope",
+                "display_name": "Scope",
+            },
+        ],
+        focus_repository_ids=["repo-focus"],
+        top_k=8,
+        mode="dense",
+        rerank=False,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+    )
+
+    assert model.calls == 2
+    assert result["focus"]["fallback_triggered"] is True
+    assert result["focus"]["fallback_reason"] == "focused_generation_no_evidence"
+    assert result["answer_status"] == "no_evidence"
+    assert result["citations"] == []
+    assert result["execution_status"] == "partial"
+    assert result["usage"] == {"input_tokens": 11, "output_tokens": 7}
+
+
+def test_focus_fallback_llm_error_preserves_no_evidence_and_first_usage(tmp_path):
+    class FallbackErrorLanguageModel:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, *, question, context):
+            self.calls += 1
+            if self.calls == 1:
+                return type(
+                    "Generated",
+                    (),
+                    {"text": "NO_EVIDENCE", "input_tokens": 13, "output_tokens": 5},
+                )()
+            raise LLMError("provider failed")
+
+    rows = {
+        "idx_focus": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_scope": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_focus": [make_result(make_chunk("focus1", "focused candidate"))],
+            "idx_scope": [make_result(make_chunk("scope1", "fallback candidate"))],
+        },
+        rows,
+    )
+    model = FallbackErrorLanguageModel()
+    service.language_model = model
+
+    result = run_multi_query(
+        question="Where is the behavior implemented?",
+        scope=[
+            {
+                "repository_id": "repo-focus",
+                "index_id": "idx_focus",
+                "display_name": "Focus",
+            },
+            {
+                "repository_id": "repo-scope",
+                "index_id": "idx_scope",
+                "display_name": "Scope",
+            },
+        ],
+        focus_repository_ids=["repo-focus"],
+        top_k=8,
+        mode="dense",
+        rerank=False,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+    )
+
+    assert model.calls == 2
+    assert result["answer_status"] == "no_evidence"
+    assert result["citations"] == []
+    assert result["execution_status"] == "partial"
+    assert result["usage"] == {"input_tokens": 13, "output_tokens": 5}
+
+
+def test_multi_query_endpoint_returns_200_when_fallback_generation_times_out(tmp_path):
+    class FallbackTimeoutLanguageModel:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, *, question, context):
+            self.calls += 1
+            if self.calls == 1:
+                return type(
+                    "Generated",
+                    (),
+                    {"text": "NO_EVIDENCE", "input_tokens": 17, "output_tokens": 9},
+                )()
+            raise TimeoutError("fallback generation timed out")
+
+    rows = {
+        "idx_focus": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_scope": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_focus": [make_result(make_chunk("focus1", "focused candidate"))],
+            "idx_scope": [make_result(make_chunk("scope1", "fallback candidate"))],
+        },
+        rows,
+    )
+    model = FallbackTimeoutLanguageModel()
+    service.language_model = model
+    settings = Settings(
+        rag_api_key="test-key",
+        index_storage_path=root,
+        index_registry_path=tmp_path / "index_registry.sqlite",
+    )
+    app = create_app(query_service=service, settings=settings)
+    app.state.registry = registry
+
+    client = TestClient(app)
+    response = client.post(
+        "/v1/query/multi",
+        headers={"X-API-Key": "test-key"},
+        json={
+            "question": "Where is the behavior implemented?",
+            "scope": [
+                {
+                    "repository_id": "repo-focus",
+                    "index_id": "idx_focus",
+                    "display_name": "Focus",
+                },
+                {
+                    "repository_id": "repo-scope",
+                    "index_id": "idx_scope",
+                    "display_name": "Scope",
+                },
+            ],
+            "focus_repository_ids": ["repo-focus"],
+            "options": {"mode": "dense", "rerank": False},
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["answer_status"] == "no_evidence"
+    assert payload["focus"]["fallback_reason"] == "focused_generation_no_evidence"
+    assert payload["execution_status"] == "partial"
+    assert payload["usage"] == {"input_tokens": 17, "output_tokens": 9}
