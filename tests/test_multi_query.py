@@ -851,3 +851,72 @@ def test_focus_fallback_llm_error_preserves_no_evidence_and_first_usage(tmp_path
     assert result["execution_status"] == "partial"
     assert result["usage"] == {"input_tokens": 13, "output_tokens": 5}
 \n
+
+
+def test_multi_query_endpoint_returns_200_when_fallback_generation_times_out(tmp_path):
+    class FallbackTimeoutLanguageModel:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, *, question, context):
+            self.calls += 1
+            if self.calls == 1:
+                return type(
+                    "Generated",
+                    (),
+                    {"text": "NO_EVIDENCE", "input_tokens": 17, "output_tokens": 9},
+                )()
+            raise TimeoutError("fallback generation timed out")
+
+    rows = {
+        "idx_focus": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_scope": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_focus": [make_result(make_chunk("focus1", "focused candidate"))],
+            "idx_scope": [make_result(make_chunk("scope1", "fallback candidate"))],
+        },
+        rows,
+    )
+    model = FallbackTimeoutLanguageModel()
+    service.language_model = model
+    settings = Settings(
+        rag_api_key="test-key",
+        index_storage_path=root,
+        index_registry_path=tmp_path / "index_registry.sqlite",
+    )
+    app = create_app(query_service=service, settings=settings)
+    app.state.registry = registry
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/query/multi",
+            headers={"X-API-Key": "test-key"},
+            json={
+                "question": "Where is the behavior implemented?",
+                "scope": [
+                    {
+                        "repository_id": "repo-focus",
+                        "index_id": "idx_focus",
+                        "display_name": "Focus",
+                    },
+                    {
+                        "repository_id": "repo-scope",
+                        "index_id": "idx_scope",
+                        "display_name": "Scope",
+                    },
+                ],
+                "focus_repository_ids": ["repo-focus"],
+                "options": {"mode": "dense", "rerank": False},
+            },
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["answer_status"] == "no_evidence"
+    assert payload["focus"]["fallback_reason"] == "focused_generation_no_evidence"
+    assert payload["execution_status"] == "partial"
+    assert payload["usage"] == {"input_tokens": 17, "output_tokens": 9}
+
