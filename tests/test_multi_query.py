@@ -668,3 +668,78 @@ def test_multi_repository_query_uses_injected_reranker_for_each_repository(
         "searched_with_evidence",
     ]
     assert model.calls == 1
+
+def test_focus_generation_no_evidence_triggers_one_in_scope_fallback(tmp_path):
+    class SequencedLanguageModel:
+        def __init__(self):
+            self.responses = ["NO_EVIDENCE", "Fallback evidence found [2]."]
+            self.calls = 0
+
+        def generate(self, *, question, context):
+            self.calls += 1
+            text = self.responses.pop(0)
+            return type(
+                "Generated",
+                (),
+                {"text": text, "input_tokens": 3, "output_tokens": 2},
+            )()
+
+    rows = {
+        "idx_focus": {"status": "ready", "commit_sha": "a" * 40},
+        "idx_scope": {"status": "ready", "commit_sha": "b" * 40},
+    }
+    root, service, _model, registry = setup(
+        tmp_path,
+        {
+            "idx_focus": [
+                make_result(
+                    make_chunk("focus1", "Focus contains a relevant-looking chunk"),
+                    score=0.91,
+                )
+            ],
+            "idx_scope": [
+                make_result(
+                    make_chunk("scope1", "Scope contains the answer to the question"),
+                    score=0.93,
+                )
+            ],
+        },
+        rows,
+    )
+    model = SequencedLanguageModel()
+    service.language_model = model
+
+    result = run_multi_query(
+        question="Where is the requested behavior implemented?",
+        scope=[
+            {
+                "repository_id": "repo-focus",
+                "index_id": "idx_focus",
+                "display_name": "Focused Repo",
+            },
+            {
+                "repository_id": "repo-scope",
+                "index_id": "idx_scope",
+                "display_name": "Scope Repo",
+            },
+        ],
+        focus_repository_ids=["repo-focus"],
+        top_k=8,
+        mode="dense",
+        rerank=False,
+        query_service=service,
+        registry=registry,
+        index_storage_path=root,
+    )
+
+    outcomes = {item["repository_id"]: item for item in result["repository_outcomes"]}
+    assert model.calls == 2
+    assert result["focus"]["fallback_triggered"] is True
+    assert result["focus"]["fallback_reason"] == "focused_generation_no_evidence"
+    assert result["focus"]["fallback_repository_ids"] == ["repo-scope"]
+    assert outcomes["repo-focus"]["outcome"] == "searched_with_evidence"
+    assert outcomes["repo-scope"]["outcome"] == "searched_with_evidence"
+    assert result["answer_status"] == "answered"
+    assert any(item["repository_id"] == "repo-scope" for item in result["citations"])
+    assert "Scope Repo" in result["answer"]
+
