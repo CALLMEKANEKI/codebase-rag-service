@@ -596,6 +596,80 @@ def run_multi_query(
             context.sources,
             question=question,
         )
+
+        # A relevance-qualified Focus chunk can still be rejected by generation.
+        # In that case, expand once to the remaining authorized Scope repositories
+        # and ask the model again with the combined, provenance-preserving context.
+        if (
+            not citations
+            and focus_repository_ids
+            and remaining
+            and any(
+                outcomes[item["repository_id"]]["outcome"] == "not_searched"
+                for item in remaining
+            )
+        ):
+            fallback_triggered = True
+            fallback_reason = "focused_generation_no_evidence"
+            search_batch(remaining, is_fallback=True)
+            repository_outcomes = [
+                outcomes[item["repository_id"]] for item in scope
+            ]
+            fallback_names = [
+                item["display_name"]
+                for item in remaining
+                if outcomes[item["repository_id"]]["outcome"]
+                in {
+                    "searched_with_evidence",
+                    "searched_no_evidence",
+                    "unavailable",
+                    "failed",
+                }
+            ]
+            fused = _fuse_by_repository(retrieved_groups, top_k=top_k)
+            context = build_context(fused)
+            if context.sources and any(
+                outcomes[item["repository_id"]]["evidence_count"] > 0
+                for item in remaining
+            ):
+                if no_evidence_answer(question).startswith("Tôi"):
+                    guidance = (
+                        f"Repository được chọn làm Focus: {', '.join(focus_names)}. "
+                        "Câu trả lời trước từ Focus chưa đủ bằng chứng. "
+                        "Các repository fallback đã được thử: "
+                        f"{', '.join(fallback_names) if fallback_names else 'không có'}. "
+                        "Chỉ sử dụng các đoạn mã được cung cấp. Nếu bằng chứng đến "
+                        "từ repository fallback, hãy nói rõ điều đó trong câu trả lời."
+                    )
+                else:
+                    guidance = (
+                        f"User focus repositories: {', '.join(focus_names)}. "
+                        "The first generation from Focus returned no evidence. "
+                        "Fallback repositories attempted: "
+                        f"{', '.join(fallback_names) if fallback_names else 'none'}. "
+                        "Use only the supplied excerpts. If evidence comes from a "
+                        "fallback repository, make that explicit in the answer."
+                    )
+                remaining_seconds = deadline - time.monotonic()
+                if remaining_seconds <= 0:
+                    raise TimeoutError("Multi-index request deadline elapsed")
+                if hasattr(model, "generate_with_timeout"):
+                    generated = model.generate_with_timeout(
+                        question=f"{guidance}\\n\\nQuestion: {question}",
+                        context=context.text,
+                        timeout_seconds=remaining_seconds,
+                    )
+                else:
+                    generated = model.generate(
+                        question=f"{guidance}\\n\\nQuestion: {question}",
+                        context=context.text,
+                    )
+                answer, citations = validate_citations(
+                    generated.text,
+                    context.sources,
+                    question=question,
+                )
+
         if citations and fallback_triggered:
             cited_fallback_names = []
             sources_by_ref = {item.ref_id: item.chunk for item in context.sources}
