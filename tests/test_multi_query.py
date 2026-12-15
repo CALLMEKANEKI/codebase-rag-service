@@ -669,6 +669,7 @@ def test_multi_repository_query_uses_injected_reranker_for_each_repository(
     ]
     assert model.calls == 1
 
+
 def test_focus_generation_no_evidence_triggers_one_in_scope_fallback(tmp_path):
     class SequencedLanguageModel:
         def __init__(self):
