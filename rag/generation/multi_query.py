@@ -653,13 +653,13 @@ def run_multi_query(
                     raise TimeoutError("Multi-index request deadline elapsed")
                 if hasattr(model, "generate_with_timeout"):
                     generated = model.generate_with_timeout(
-                        question=f"{guidance}\\n\\nQuestion: {question}",
+                        question=f"{guidance}\n\nQuestion: {question}",
                         context=context.text,
                         timeout_seconds=remaining_seconds,
                     )
                 else:
                     generated = model.generate(
-                        question=f"{guidance}\\n\\nQuestion: {question}",
+                        question=f"{guidance}\n\nQuestion: {question}",
                         context=context.text,
                     )
                 answer, citations = validate_citations(
