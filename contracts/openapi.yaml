@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Codebase RAG Service API
-  version: 0.4.0
-  summary: Web <-> RAG contract v0.4 (multi-index and multi-language metadata)
+  version: 0.5.0
+  summary: Web <-> RAG contract v0.5 (multi-index fallback generation outcome)
   description: |
     Nguon su that cua Contract Web <-> RAG. Trang "03 - Quy uoc & kien truc chung" tren Notion
     mo ta cac quyet dinh; neu file nay lech voi Notion thi sua file cho khop (hoac cap nhat Notion
@@ -1069,7 +1069,15 @@ components:
           type: boolean
         fallback_reason:
           type: [string, 'null']
-          enum: [focused_evidence_insufficient, focused_sources_unavailable, null]
+          description: |-
+            focused_evidence_insufficient: Focus retrieval returned no relevance-qualified evidence.
+            focused_sources_unavailable: Focus repositories could not be searched.
+            focused_generation_no_evidence: Focus retrieval had evidence, but generation returned no valid citations; remaining in-Scope repositories were searched once.
+          enum:
+            - focused_evidence_insufficient
+            - focused_sources_unavailable
+            - focused_generation_no_evidence
+            - null
     MultiCitation:
       type: object
       description: |
