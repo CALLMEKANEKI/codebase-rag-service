@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 import math
 import threading
 import time
@@ -185,6 +186,12 @@ class RerankingRetriever:
                 for item in ranked
             ):
                 raise ValueError("Reranker returned an incomplete candidate set")
+            ranked = [
+                replace(item, rerank_provider=provider)
+                if item.rerank_provider is None
+                else item
+                for item in ranked
+            ]
         except Exception as exc:  # noqa: BLE001 - preserve Hybrid results on any failure.
             latency_ms = (time.perf_counter() - started) * 1000
             status = (
