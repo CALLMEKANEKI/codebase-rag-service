@@ -76,7 +76,6 @@ def _relevant_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
     return relevant
 
 
-
 def _retrieve_for_index(
     *,
     index_id: str,
