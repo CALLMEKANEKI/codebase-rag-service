@@ -575,10 +575,11 @@ def test_openrouter_rerank_uses_separate_provider_threshold_and_fails_closed():
 
     # OpenRouter negatives from the Web VAT run: 0.25–0.29.
     negative = item("vat-negative", 0.27, relevance=0.27, rerank=0.27)
-    # Lowest observed positive band from the fixture report: >= 0.43.
-    positive = item("positive", 0.43, relevance=0.43, rerank=0.43)
-    boundary_below = item("below", 0.349, relevance=0.349, rerank=0.349)
-    boundary_at = item("at", 0.35, relevance=0.35, rerank=0.35)
+    # R03's unrelated repo-B chunk scored 0.43; it must stay below the gate.
+    r03_false_positive = item("r03-b", 0.43, relevance=0.43, rerank=0.43)
+    positive = item("positive", 0.77, relevance=0.77, rerank=0.77)
+    boundary_below = item("below", 0.449, relevance=0.449, rerank=0.449)
+    boundary_at = item("at", 0.45, relevance=0.45, rerank=0.45)
     # A reranker-only result without a usable relevance score must not pass.
     unscaled = item("unscaled", 0.99, relevance=None, rerank=0.99)
     # Legacy hybrid/dense scale keeps its own 0.45 threshold.
@@ -587,6 +588,7 @@ def test_openrouter_rerank_uses_separate_provider_threshold_and_fails_closed():
 
     assert multi_query._relevant_results([
         negative,
+        r03_false_positive,
         positive,
         boundary_below,
         boundary_at,
