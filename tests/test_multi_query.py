@@ -620,9 +620,10 @@ def test_multi_repository_query_uses_injected_reranker_for_each_repository(
                     chunk=item.chunk,
                     score=0.9,
                     rank=rank,
-                    relevance_score=None,
+                    relevance_score=0.9,
                     hybrid_score=item.score,
                     rerank_score=0.9,
+                    rerank_provider=self.provider,
                 )
                 for rank, item in enumerate(candidates[:top_k], start=1)
             ]
