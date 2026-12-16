@@ -75,6 +75,8 @@ def _relevant_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
             relevant.append(item)
     return relevant
 
+
+
 def _retrieve_for_index(
     *,
     index_id: str,
