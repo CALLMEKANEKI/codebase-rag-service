@@ -586,16 +586,18 @@ def test_openrouter_rerank_uses_separate_provider_threshold_and_fails_closed():
     legacy_keep = item("legacy-keep", 0.45, provider="hybrid", relevance=0.45)
     legacy_reject = item("legacy-reject", 0.449, provider="hybrid", relevance=0.449)
 
-    assert multi_query._relevant_results([
-        negative,
-        r03_false_positive,
-        positive,
-        boundary_below,
-        boundary_at,
-        unscaled,
-        legacy_keep,
-        legacy_reject,
-    ]) == [positive, boundary_at, legacy_keep]
+    assert multi_query._relevant_results(
+        [
+            negative,
+            r03_false_positive,
+            positive,
+            boundary_below,
+            boundary_at,
+            unscaled,
+            legacy_keep,
+            legacy_reject,
+        ]
+    ) == [positive, boundary_at, legacy_keep]
 
 
 def test_multi_repository_query_uses_injected_reranker_for_each_repository(
