@@ -31,6 +31,16 @@ Source: Web E2E report `contract-v05-test-2026-12-15.md`, using `mongodb/rerank-
 
 The selected OpenRouter threshold is **0.45**: it rejects the observed R03 false-positive scores (0.35, 0.43) and VAT negatives (0.25–0.29), while retaining the labelled positives (0.60–0.87). Scores exactly at the threshold pass; scores below it fail.
 
+Threshold sweep on the labelled observations above (5 positive chunks, 8 negative chunks; threshold comparison is inclusive):
+
+| Threshold | TP | FP | TN | FN | Precision | Recall | False-positive rate |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.35 | 5 | 2 | 6 | 0 | 71.4% | 100% | 25.0% |
+| 0.40 | 5 | 1 | 7 | 0 | 83.3% | 100% | 12.5% |
+| 0.45 | 5 | 0 | 8 | 0 | 100% | 100% | 0% |
+| 0.60 | 5 | 0 | 8 | 0 | 100% | 100% | 0% |
+| 0.65 | 4 | 0 | 8 | 1 | 100% | 80% | 0% |
+
 This is a small, hand-labelled smoke-test sample, not a statistically representative benchmark. It does not establish production precision/recall. Re-run calibration with more labelled chunks, languages, repositories, and query types before tuning the threshold.
 
 ## Legacy hybrid/dense calibration limitation
