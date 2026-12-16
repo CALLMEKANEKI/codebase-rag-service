@@ -20,7 +20,12 @@ from rag.retrieval.reranker import CrossEncoderReranker, Reranker, RerankingRetr
 
 logger = logging.getLogger(__name__)
 
+# Legacy dense/BM25/local-cross-encoder relevance scale.
 _MIN_RELEVANCE_SCORE = 0.45
+# OpenRouter MongoDB Rerank 2.5 Lite returns a provider-specific [0, 1] score.
+# Initial fixture calibration: negatives 0.25–0.29, positives >= 0.43.
+# Keep this threshold independent from the legacy dense/hybrid threshold.
+_MIN_OPENROUTER_RERANK_SCORE = 0.35
 _PER_INDEX_TIMEOUT_SECONDS = 15.0
 _MAX_SCOPE = 5
 _RETRIEVAL_EXECUTOR = ThreadPoolExecutor(
@@ -46,22 +51,29 @@ def _release_orchestration_capacity(_future: Any) -> None:
 
 
 def _relevant_results(results: list[RetrievedChunk]) -> list[RetrievedChunk]:
-    """Keep non-empty candidates whose normalized relevance clears the gate."""
+    """Apply the score gate matching the score's producer and scale."""
     relevant = []
     for item in results:
         if not str(item.chunk.get("text") or "").strip():
             continue
-        score = item.relevance_score
-        if score is None and item.rerank_score is not None:
-            # Reranker scores have a provider-specific scale, not the relevance gate's scale.
-            relevant.append(item)
+
+        # A rerank score without its provider relevance value is not evidence.
+        # Never silently accept an uncalibrated reranker-only score.
+        if item.rerank_score is not None and item.relevance_score is None:
             continue
+
+        score = item.relevance_score
         if score is None:
             score = item.score
-        if float(score) >= _MIN_RELEVANCE_SCORE:
+
+        threshold = (
+            _MIN_OPENROUTER_RERANK_SCORE
+            if item.rerank_provider == "openrouter"
+            else _MIN_RELEVANCE_SCORE
+        )
+        if float(score) >= threshold:
             relevant.append(item)
     return relevant
-
 
 def _retrieve_for_index(
     *,
