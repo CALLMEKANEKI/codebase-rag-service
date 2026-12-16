@@ -10,6 +10,8 @@ from typing import Any, Protocol
 import httpx
 
 from rag.retrieval.dense import RetrievedChunk
+
+
 logger = logging.getLogger(__name__)
 
 
