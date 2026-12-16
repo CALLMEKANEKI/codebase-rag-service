@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 import math
 import threading
 import time
+from dataclasses import replace
 from typing import Any, Protocol
 
 import httpx
 
 from rag.retrieval.dense import RetrievedChunk
-
 logger = logging.getLogger(__name__)
 
 
