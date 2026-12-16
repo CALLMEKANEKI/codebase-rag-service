@@ -25,7 +25,7 @@ _MIN_RELEVANCE_SCORE = 0.45
 # OpenRouter MongoDB Rerank 2.5 Lite returns a provider-specific [0, 1] score.
 # Initial fixture calibration: negatives 0.25–0.29, positives >= 0.43.
 # Keep this threshold independent from the legacy dense/hybrid threshold.
-_MIN_OPENROUTER_RERANK_SCORE = 0.35
+_MIN_OPENROUTER_RERANK_SCORE = 0.45
 _PER_INDEX_TIMEOUT_SECONDS = 15.0
 _MAX_SCOPE = 5
 _RETRIEVAL_EXECUTOR = ThreadPoolExecutor(
