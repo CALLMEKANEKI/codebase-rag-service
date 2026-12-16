@@ -221,6 +221,7 @@ class OpenRouterReranker:
                         else original.score
                     ),
                     rerank_score=value,
+                    rerank_provider=self.provider,
                 )
             )
         usage = body.get("usage") or {}
