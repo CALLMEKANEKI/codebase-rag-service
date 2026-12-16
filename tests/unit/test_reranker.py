@@ -71,7 +71,7 @@ def test_reranking_provider_error_falls_back_to_hybrid_order():
     assert results[0].score == 0.8
 
 
-def test_openrouter_score_is_not_used_as_relevance_score():
+def test_openrouter_score_is_preserved_as_relevance_score():
     class BaseRetriever:
         def retrieve(self, index_id, query, top_k):
             return [RetrievedChunk({"chunk_id": "candidate"}, 0.2, 1)]
@@ -99,7 +99,8 @@ def test_openrouter_score_is_not_used_as_relevance_score():
 
     assert result.score == result.rerank_score == 0.95
     assert result.hybrid_score == 0.2
-    assert result.relevance_score is None
+    assert result.relevance_score == 0.95
+    assert result.rerank_provider == "openrouter"
 
 
 def test_reranking_retriever_captures_candidate_pool_and_final_order():
