@@ -560,34 +560,40 @@ def test_focus_falls_back_when_only_low_relevance_chunks_are_retrieved(tmp_path)
     assert any(item["repository_id"] == "repo-b" for item in result["citations"])
 
 
-def test_openrouter_rerank_does_not_use_the_legacy_hybrid_relevance_gate():
+def test_openrouter_rerank_uses_separate_provider_threshold_and_fails_closed():
     from rag.retrieval.dense import RetrievedChunk
 
-    kept = RetrievedChunk(
-        make_chunk("reranked-in", "weak hybrid but reranked result"),
-        score=0.95,
-        rank=1,
-        hybrid_score=0.2,
-        rerank_score=0.95,
-    )
-    rejected = RetrievedChunk(
-        make_chunk("hybrid-only-out", "weak hybrid result"),
-        score=0.2,
-        rank=2,
-        relevance_score=0.2,
-        hybrid_score=0.2,
-    )
-    unscaled = RetrievedChunk(
-        make_chunk("unscaled-rerank", "candidate without hybrid relevance"),
-        score=0.12,
-        rank=3,
-        rerank_score=0.12,
-    )
+    def item(chunk_id, score, *, provider="openrouter", relevance=None, rerank=None):
+        return RetrievedChunk(
+            make_chunk(chunk_id, "candidate text"),
+            score=score,
+            rank=1,
+            relevance_score=relevance,
+            rerank_score=rerank,
+            rerank_provider=provider if rerank is not None else None,
+        )
 
-    assert multi_query._relevant_results([kept, rejected, unscaled]) == [
-        kept,
+    # OpenRouter negatives from the Web VAT run: 0.25–0.29.
+    negative = item("vat-negative", 0.27, relevance=0.27, rerank=0.27)
+    # Lowest observed positive band from the fixture report: >= 0.43.
+    positive = item("positive", 0.43, relevance=0.43, rerank=0.43)
+    boundary_below = item("below", 0.349, relevance=0.349, rerank=0.349)
+    boundary_at = item("at", 0.35, relevance=0.35, rerank=0.35)
+    # A reranker-only result without a usable relevance score must not pass.
+    unscaled = item("unscaled", 0.99, relevance=None, rerank=0.99)
+    # Legacy hybrid/dense scale keeps its own 0.45 threshold.
+    legacy_keep = item("legacy-keep", 0.45, provider="hybrid", relevance=0.45)
+    legacy_reject = item("legacy-reject", 0.449, provider="hybrid", relevance=0.449)
+
+    assert multi_query._relevant_results([
+        negative,
+        positive,
+        boundary_below,
+        boundary_at,
         unscaled,
-    ]
+        legacy_keep,
+        legacy_reject,
+    ]) == [positive, boundary_at, legacy_keep]
 
 
 def test_multi_repository_query_uses_injected_reranker_for_each_repository(
