@@ -114,6 +114,7 @@ class CrossEncoderReranker:
                     item.hybrid_score if item.hybrid_score is not None else item.score
                 ),
                 rerank_score=score,
+                rerank_provider=self.provider,
             )
             for rank, (item, score) in enumerate(ordered[:top_k], start=1)
         ]
@@ -185,8 +186,6 @@ class RerankingRetriever:
                 for item in ranked
             ):
                 raise ValueError("Reranker returned an incomplete candidate set")
-            if provider == "openrouter":
-                ranked = [replace(item, relevance_score=None) for item in ranked]
         except Exception as exc:  # noqa: BLE001 - preserve Hybrid results on any failure.
             latency_ms = (time.perf_counter() - started) * 1000
             status = (
