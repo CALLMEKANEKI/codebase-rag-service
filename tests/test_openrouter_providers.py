@@ -118,6 +118,7 @@ def test_openrouter_reranker_maps_results_to_original_candidates():
     assert ranked[0].score == pytest.approx(0.91)
     assert ranked[0].hybrid_score == pytest.approx(0.7)
     assert ranked[0].relevance_score == pytest.approx(0.91)
+    assert ranked[0].rerank_provider == "openrouter"
     assert ranked[0].rerank_score == pytest.approx(0.91)
     assert reranker.usage == {"requests": 1, "total_tokens": 32, "search_units": 1}
     client.close()

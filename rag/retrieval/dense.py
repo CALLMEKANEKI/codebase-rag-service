@@ -15,6 +15,7 @@ class RetrievedChunk:
     relevance_score: float | None = None
     hybrid_score: float | None = None
     rerank_score: float | None = None
+    rerank_provider: str | None = None
 
 
 class DenseRetriever:
